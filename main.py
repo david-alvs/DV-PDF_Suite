@@ -9,6 +9,7 @@
 # pip install --upgrade package_name
 # Novo nome DV - PDF Suite
 
+
 import sys
 from PySide6.QtWidgets import QApplication
 from main_window import MainWindow
