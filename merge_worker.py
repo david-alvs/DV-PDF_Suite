@@ -1,7 +1,8 @@
-#
-# Autor: David Alves
-# GitHub: https://github.com/david-alvs
-#
+"""
+Projeto: DV-PDF_Suite
+Autor: David Alves
+GitHub: https://github.com/david-alvs
+"""
 
 from PySide6.QtCore import QThread, Signal
 from PyPDF2 import PdfWriter

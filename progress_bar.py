@@ -1,7 +1,8 @@
-#
-# Autor: David Alves
-# GitHub: https://github.com/david-alvs
-#
+"""
+Projeto: DV-PDF_Suite
+Autor: David Alves
+GitHub: https://github.com/david-alvs
+"""
 
 from random import randint
 from PySide6.QtCore import QTimer

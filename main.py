@@ -1,7 +1,9 @@
-#
-# Autor: David Alves
-# GitHub: https://github.com/david-alvs
-#
+"""
+Projeto: DV-PDF_Suite
+Autor: David Alves
+GitHub: https://github.com/david-alvs
+"""
+
 # Gerar executavel -> pyinstaller --onefile -w main.py --name 'GCP - PDF Merger' -i 'img/pdf.ico'
 # py -m venv venv | depois para ativar o venv -> venv\Scripts\activate
 # pip freeze > requirements.txt

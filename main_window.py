@@ -1,7 +1,8 @@
-#
-# Autor: David Alves
-# GitHub: https://github.com/david-alvs
-#
+"""
+Projeto: DV-PDF_Suite
+Autor: David Alves
+GitHub: https://github.com/david-alvs
+"""
 
 from pathlib import Path
 from PySide6 import QtGui
