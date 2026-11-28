@@ -12,6 +12,7 @@ from dv_pdf_suite.ui.dialogs import SplashScreen
 from dv_pdf_suite.ui.main_window import MainWindow
 from dv_pdf_suite.ui.themes import ThemeManager
 from dv_pdf_suite.utils import AppSettings, ThemeMode
+from dv_pdf_suite.workers import ImportWorker
 
 
 def test_main_window_lifecycle_frameless_live_drag_and_toast(
@@ -101,3 +102,54 @@ def test_splash_screen_initializes_cleanly(qtbot: QtBot) -> None:
     qtbot.addWidget(splash)
     assert bool(splash.windowFlags() & Qt.WindowType.FramelessWindowHint) is True
     splash.close()
+
+
+def test_import_worker_reports_progress_and_handles_encrypted(
+    qtbot: QtBot,
+    sample_pdf_a: Path,
+    encrypted_pdf: Path,
+) -> None:
+    progress_steps: list[tuple[int, int, str]] = []
+    results: list[object] = []
+
+    worker = ImportWorker(
+        paths=[sample_pdf_a, encrypted_pdf],
+        colors=["#E11D48", "#0D9488"],
+    )
+    worker.progress.connect(lambda c, t, m: progress_steps.append((c, t, m)))
+    worker.completed.connect(results.append)
+    worker.start()
+    qtbot.waitUntil(lambda: len(results) == 1, timeout=4000)
+    worker.wait()
+
+    batch = results[0]
+    assert len(batch.documents) == 1  # type: ignore[attr-defined]
+    assert batch.password_required == [encrypted_pdf]  # type: ignore[attr-defined]
+    assert len(progress_steps) >= 2
+
+
+def test_sidebar_long_filename_does_not_overflow(
+    qtbot: QtBot,
+    tmp_path: Path,
+) -> None:
+    from tests.conftest import create_sample_pdf
+
+    long_pdf = create_sample_pdf(
+        tmp_path / "Fluxo_do_Candidato_Atualizado_Versao_Final_Muito_Longa_2026.pdf",
+        ["P1"],
+    )
+    settings = AppSettings()
+    theme = ThemeManager(initial_mode=ThemeMode.DARK)
+    theme.apply()
+
+    window = MainWindow(theme_manager=theme, settings=settings)
+    qtbot.addWidget(window)
+    window.show()
+    window.import_files([long_pdf])
+    qtbot.wait(30)
+
+    # Garante que o container interno dos cards não extrapola a largura visível da sidebar
+    assert window._sidebar._list_container.width() <= window._sidebar.width()
+
+    window._workspace.mark_saved()
+    window.close()
