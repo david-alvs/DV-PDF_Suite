@@ -353,18 +353,76 @@ def build_stylesheet(p: ThemePalette) -> str:
         outline: none;
     }}
 
-    /* Campos de Texto */
-    QLineEdit {{
+    /* Campos de Texto e Controles de Formulário */
+    QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
         background-color: {p.surface_alt};
         color: {p.text};
         border: 1px solid {p.border};
         border-radius: 8px;
-        padding: 7px 10px;
+        padding: 6px 10px;
         selection-background-color: {p.accent};
         selection-color: #FFFFFF;
     }}
-    QLineEdit:focus {{
+    QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{
         border: 1.5px solid {p.accent};
+    }}
+    QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {{
+        color: {p.text_muted};
+        background-color: {p.bg};
+    }}
+
+    QComboBox::drop-down {{
+        border: none;
+        width: 24px;
+    }}
+    QComboBox QAbstractItemView {{
+        background-color: {p.surface};
+        color: {p.text};
+        border: 1px solid {p.border_strong};
+        border-radius: 8px;
+        padding: 4px;
+        selection-background-color: {p.accent_soft};
+        selection-color: {p.accent};
+        outline: none;
+    }}
+
+    QRadioButton, QCheckBox {{
+        spacing: 8px;
+        color: {p.text};
+        font-weight: 500;
+    }}
+    QRadioButton:disabled, QCheckBox:disabled {{
+        color: {p.text_muted};
+    }}
+    QRadioButton::indicator {{
+        width: 16px;
+        height: 16px;
+        border-radius: 9px;
+        border: 1.5px solid {p.border_strong};
+        background-color: {p.surface};
+    }}
+    QRadioButton::indicator:hover {{
+        border-color: {p.accent};
+    }}
+    QRadioButton::indicator:checked {{
+        border: 5px solid {p.accent};
+        background-color: #FFFFFF;
+    }}
+
+    QFrame#OptionCard {{
+        background-color: {p.bg};
+        border: 1px solid {p.border};
+        border-radius: 12px;
+    }}
+
+    QFrame#PreviewBanner {{
+        background-color: {p.accent_soft};
+        border: 1px solid {p.accent_ring};
+        border-radius: 10px;
+    }}
+    QFrame#PreviewBanner[tone="error"] {{
+        background-color: {p.danger_soft};
+        border: 1px solid {p.danger};
     }}
 
     /* Slider de Zoom */

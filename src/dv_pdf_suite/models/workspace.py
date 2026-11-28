@@ -57,6 +57,53 @@ def parse_page_ranges(expression: str, total_pages: int) -> list[int]:
     return sorted(selected)
 
 
+def parse_split_ranges(expression: str, total_pages: int) -> list[list[int]]:
+    """Converte uma expressão de divisão (ex.: '1-3, 4-7, 8-10') em grupos de índices 0-based.
+
+    Cada segmento separado por vírgula ou ponto e vírgula representa um arquivo PDF de saída,
+    preservando a ordem informada pelo usuário.
+    """
+    text = expression.strip()
+    if not text:
+        raise ValueError("Informe ao menos um intervalo de divisão (ex.: 1-3, 4-7).")
+    if total_pages <= 0:
+        raise ValueError("Não há páginas carregadas no workspace.")
+
+    normalized = text.replace(";", ",")
+    parts = [part.strip() for part in normalized.split(",") if part.strip()]
+    if not parts:
+        raise ValueError("Expressão de intervalos inválida.")
+
+    groups: list[list[int]] = []
+    for part in parts:
+        if "-" in part:
+            bounds = part.split("-")
+            if (
+                len(bounds) != 2
+                or not bounds[0].strip().isdigit()
+                or not bounds[1].strip().isdigit()
+            ):
+                raise ValueError(
+                    f"Intervalo inválido: '{part}'. Use o formato início-fim (ex.: 1-3, 4-7)."
+                )
+            start = int(bounds[0].strip())
+            end = int(bounds[1].strip())
+            if start > end:
+                start, end = end, start
+            if start < 1 or end > total_pages:
+                raise ValueError(f"Intervalo '{part}' fora dos limites (1 a {total_pages}).")
+            groups.append(list(range(start - 1, end)))
+        else:
+            if not part.isdigit():
+                raise ValueError(f"Número de página inválido: '{part}'.")
+            page_num = int(part)
+            if page_num < 1 or page_num > total_pages:
+                raise ValueError(f"Página {page_num} fora dos limites (1 a {total_pages}).")
+            groups.append([page_num - 1])
+
+    return groups
+
+
 @dataclass(frozen=True, slots=True)
 class _WorkspaceSnapshot:
     pages: tuple[PageItem, ...]

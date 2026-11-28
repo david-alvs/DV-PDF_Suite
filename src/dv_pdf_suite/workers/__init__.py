@@ -1,7 +1,16 @@
 """Workers assíncronos Qt (QThreadPool/QThread) para manter a UI 100% responsiva."""
 
 from dv_pdf_suite.workers.export_worker import ExportWorker
+from dv_pdf_suite.workers.image_export_worker import ExportImagesWorker
 from dv_pdf_suite.workers.import_worker import ImportBatchResult, ImportWorker
+from dv_pdf_suite.workers.split_worker import SplitWorker
 from dv_pdf_suite.workers.thumbnail_worker import ThumbnailManager
 
-__all__ = ["ExportWorker", "ImportBatchResult", "ImportWorker", "ThumbnailManager"]
+__all__ = [
+    "ExportImagesWorker",
+    "ExportWorker",
+    "ImportBatchResult",
+    "ImportWorker",
+    "SplitWorker",
+    "ThumbnailManager",
+]

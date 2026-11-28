@@ -531,6 +531,7 @@ class ThumbnailGridView(QListView):
     duplicate_requested = Signal(list)
     delete_requested = Signal(list)
     extract_requested = Signal(list)
+    export_images_requested = Signal(list)
     insert_blank_requested = Signal(int)
     live_reorder_committed = Signal(list, list)  # (new_pages, selected_rows)
     external_files_dropped = Signal(list, int)
@@ -875,6 +876,11 @@ class ThumbnailGridView(QListView):
                 svg_icon("extract", p.text, 15), "Extrair selecionadas como PDF..."
             )
             act_ext.triggered.connect(lambda: self.extract_requested.emit(rows))
+
+            act_img = menu.addAction(
+                svg_icon("image", p.text, 15), "Exportar selecionadas como imagens..."
+            )
+            act_img.triggered.connect(lambda: self.export_images_requested.emit(rows))
 
             menu.addSeparator()
 

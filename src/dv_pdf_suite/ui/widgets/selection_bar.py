@@ -16,6 +16,7 @@ class SelectionActionBar(QFrame):
     rotate_ccw_requested = Signal()
     duplicate_requested = Signal()
     extract_requested = Signal()
+    export_images_requested = Signal()
     delete_requested = Signal()
     clear_selection_requested = Signal()
 
@@ -55,6 +56,12 @@ class SelectionActionBar(QFrame):
         self._extract_btn.clicked.connect(self.extract_requested.emit)
         layout.addWidget(self._extract_btn)
 
+        self._images_btn = self._make_btn(
+            "Para Imagens", "Exportar páginas selecionadas como PNG ou JPEG"
+        )
+        self._images_btn.clicked.connect(self.export_images_requested.emit)
+        layout.addWidget(self._images_btn)
+
         self._del_btn = QPushButton("Excluir")
         self._del_btn.setObjectName("DangerButton")
         self._del_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -85,6 +92,7 @@ class SelectionActionBar(QFrame):
         self._rot_cw_btn.setIcon(svg_icon("rotate_cw", palette.text, size=15))
         self._dup_btn.setIcon(svg_icon("copy", palette.text, size=15))
         self._extract_btn.setIcon(svg_icon("extract", palette.text, size=15))
+        self._images_btn.setIcon(svg_icon("image", palette.text, size=15))
         self._del_btn.setIcon(svg_icon("trash", palette.danger, size=15))
 
     def set_selection_count(self, count: int) -> None:
