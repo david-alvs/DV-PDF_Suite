@@ -37,7 +37,7 @@
   - **Moldura própria moderna (Frameless)** na `MainWindow` com controles nativos integrados (Minimizar/Maximizar/Fechar), arrasto com Aero Snap do Windows, redimensionamento pelas bordas e **zero caixas/barras nativas antigas do Windows**.
   - **Tela de abertura moderna (`SplashScreen`)** com logo Vermelho PDF, passos de carregamento e fade-out suave.
   - **Notificação Toast flutuante (`ToastNotification`)** ao salvar PDFs (com botão inline `Abrir pasta`) e diálogos frameless modernos (`ModernAlertDialog`, `ModernTextInputDialog`, `PreviewDialog`, `PasswordDialog`, `ExportProgressDialog`, `AboutDialog`).
-- [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com 12 testes passando (core, workspace, cache LRU e `pytest-qt` GUI).
+- [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **25 testes passando** (core, workspace, cache LRU, `pytest-qt` GUI e suíte de resiliência/stress de produção cobrindo PDFs restritos, AES-256/RC4, AcroForm duplicados, truncados, imagens CMYK/RGBA/EXIF, fallback em 3 níveis e 200+ páginas).
 
 ---
 
