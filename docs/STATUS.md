@@ -3,7 +3,7 @@
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
 **Última atualização:** 28/11/2026  
-**Fase atual:** **Fases 1, 2 e 3 (Grade de Miniaturas, Preview, Dividir PDF e Exportar Páginas como Imagens PNG/JPG) — CONCLUÍDAS!** → Prontos para **Fase 4 (Compressão, Senha AES-256, Marca d'Água, Numeração & Metadados)**.
+**Fase atual:** **Fases 1, 2, 3 e 4 CONCLUÍDAS!** (Grade de Miniaturas, Preview, Dividir PDF, Exportar Imagens PNG/JPG, Compressão, Proteção AES-256/Desbloqueio, Marca d'Água, Numeração de Páginas & Metadados) → Prontos para **Fase 5 (Polimento, Performance Extreme & Empacotamento `.exe`)**.
 
 ---
 
@@ -52,7 +52,20 @@
   - `SplitDialog` (`src/dv_pdf_suite/ui/dialogs/split_dialog.py`) com os 4 modos de divisão, seletor de pasta/prefixo e **prévia dinâmica ao vivo** (validação instantânea de intervalos).
   - `ExportImagesDialog` (`src/dv_pdf_suite/ui/dialogs/export_images_dialog.py`) com escopo (Todas vs. Selecionadas), formato PNG/JPEG, slider de qualidade JPEG dinâmico, DPI (`72/150/300`) e prévia ao vivo.
   - Integração completa na `MainWindow` (botões `Dividir` e `Imagens` na barra superior, atalhos `Ctrl+Shift+S` e `Ctrl+E`), `SelectionActionBar` (`Para Imagens`) e menu de contexto da grade, finalizando com `ToastNotification` + botão `Abrir pasta`.
-- [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **34 testes passando** (incluindo `tests/test_phase3_split_and_images.py` cobrindo motor, divisão por tamanho, escalonamento de DPI, cancelamento, workers, diálogos e integração na `MainWindow`).
+- [x] **Qualidade Validada (Fase 3):** `uv run ruff check .` sem erros e 34 testes passando.
+
+### Fase 4 — Compressão, Segurança AES-256, Marca d'Água, Numeração & Metadados
+- [x] **Motor Avançado Puro (`src/dv_pdf_suite/core/pdf_tools.py`):**
+  - **Compressão e Otimização (RF-05.1, RF-05.2):** 3 perfis (`Leve / Alta Qualidade`, `Equilibrado`, `Máxima Compressão / Web`) com reamostragem inteligente de imagens (preservando transparência/smask e vetores), compactação estrutural (`garbage=4`, `deflate_images`, `deflate_fonts`, `use_objstms`), remoção opcional de metadados e `CompressionResult` com métricas exatas antes/depois e economia (%).
+  - **Segurança AES-256 & Desbloqueio (RF-07.1, RF-07.2):** `protect_workspace(...)` com criptografia `PDF_ENCRYPT_AES_256`, senha de abertura e proprietário, controle granular de permissões (impressão, cópia, anotações, modificação) e `unlock_workspace(...)` para remoção limpa de senhas/restrições.
+  - **Marca d'Água (RF-08.1):** `apply_watermark_workspace(...)` + `render_watermark_preview(...)` com texto vetorial (`fill_opacity` + rotação livre) ou imagem/logo PNG transparente, 6 posições (incluindo **Mosaico**), camada sobre/atrás do conteúdo e escopo (todas ou selecionadas).
+  - **Numeração de Páginas (RF-08.2):** `apply_page_numbers_workspace(...)` + `render_page_number_preview(...)` com modelos (`Página {n} de {total}`, `{n} / {total}`, `{n}`, etc.), 6 posições (cabeçalho/rodapé), página inicial e opção de pular capa (`start_from_page`).
+  - **Metadados e Inspeção (RF-09.1, RF-09.2):** `inspect_workspace_metadata(...)` e `export_with_metadata(...)` para inspecionar versão PDF, páginas, tamanho e criptografia, editar propriedades ou executar limpeza completa (incluindo XMP via `del_xml_metadata`).
+- [x] **Worker & 5 Diálogos Frameless Modernos:**
+  - `PdfToolWorker` (`src/dv_pdf_suite/workers/tool_worker.py`) assíncrono com progresso real e cancelamento.
+  - `CompressDialog`, `ProtectDialog`, `WatermarkDialog` (com **prévia real ao vivo** da página), `PageNumberDialog` (com **prévia real ao vivo** da página) e `MetadataDialog` (com botão 1-clique **Limpar Metadados**).
+  - Menu limpo **Ferramentas ▾** na barra superior da `MainWindow` mantendo a largura confortável até em `960px`, finalizando com `ToastNotification` + botão `Abrir pasta` e comparativo de economia (%) na compressão.
+- [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **41 testes passando** (incluindo `tests/test_phase4_tools.py`).
 
 ---
 
@@ -69,20 +82,17 @@
 
 ---
 
-## 3. Próximo Passo Exato (Fase 4 e Fase 5)
+## 3. Próximo Passo Exato (Fase 5 e Fase 6)
 
-Ao retomar o trabalho (neste ou em um novo chat), seguir para a próxima entrega de alto valor:
+Ao retomar o trabalho (neste ou em um novo chat), seguir para a próxima entrega:
 
-1. **Fase 4 — Compressão, Segurança (Proteger/Desbloquear AES-256), Marca d'Água, Numeração & Metadados:**
-   - Implementar motor puro em `PdfEngine` para:
-     - Compressão com perfis (`Leve / Alta Qualidade`, `Equilibrado`, `Web / Máxima Compressão`) retornando comparativo antes/depois (bytes e % economizado);
-     - Proteção por senha **AES-256** (usuário/proprietário + permissões de impressão/cópia/edição) e desbloqueio;
-     - Marca d'água (texto ou imagem, opacidade, rotação, posição/mosaico) e Numeração de páginas configurável;
-     - Leitura, edição e limpeza rápida de Metadados.
-   - Criar workers assíncronos + diálogos frameless modernos integrados à `MainWindow` (ex.: botão/menu `Ferramentas` para manter a barra superior limpa e espaçosa).
-   - Adicionar testes unitários, de resiliência e `pytest-qt`.
-2. **Fase 5 — Polimento, Performance Extreme & Empacotamento Windows (`.exe`):**
-   - Testes E2E/stress com PDFs 500+ páginas, ajustes High-DPI e build executável standalone com PyInstaller (`img/pdf.ico`).
+1. **Fase 5 — Polimento, Performance Extreme & Empacotamento Windows (`.exe`):**
+   - Testes E2E/stress com PDFs grandes (500+ páginas) validando rolagem, cache LRU e tempo de inicialização (< 1,5s);
+   - Revisão de atalhos globais, acessibilidade e High-DPI (125%, 150%, 200%);
+   - Configuração e build do executável standalone Windows (`.exe`) via `PyInstaller` com ícone oficial `img/pdf.ico`.
+2. **Fase 6 — Recursos Avançados (v2.1+):**
+   - Busca de texto dentro dos documentos carregados com salto direto para a página;
+   - Assinatura visual, recorte de margens (*Crop*) e OCR local opcional.
 
 ---
 

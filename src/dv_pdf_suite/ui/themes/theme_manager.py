@@ -408,6 +408,20 @@ def build_stylesheet(p: ThemePalette) -> str:
         border: 5px solid {p.accent};
         background-color: #FFFFFF;
     }}
+    QCheckBox::indicator {{
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+        border: 1.5px solid {p.border_strong};
+        background-color: {p.surface};
+    }}
+    QCheckBox::indicator:hover {{
+        border-color: {p.accent};
+    }}
+    QCheckBox::indicator:checked {{
+        border: 1.5px solid {p.accent};
+        background-color: {p.accent};
+    }}
 
     QFrame#OptionCard {{
         background-color: {p.bg};
