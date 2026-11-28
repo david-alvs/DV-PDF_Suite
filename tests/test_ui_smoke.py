@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from dv_pdf_suite.ui.dialogs import SplashScreen
@@ -26,6 +27,11 @@ def test_main_window_lifecycle_frameless_live_drag_and_toast(
 
     window = MainWindow(theme_manager=theme, settings=settings)
     qtbot.addWidget(window)
+
+    # Nenhuma janela/caixinha solta deve piscar visível antes de window.show()
+    stray_visible = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+    assert stray_visible == []
+
     window.show()
 
     # Moldura própria sem barra nativa do Windows

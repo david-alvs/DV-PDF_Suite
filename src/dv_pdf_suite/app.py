@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
@@ -33,12 +33,17 @@ def run(argv: list[str] | None = None) -> int:
     theme_manager = ThemeManager(initial_mode=settings.theme_mode)
     theme_manager.apply()
 
-    window = MainWindow(theme_manager=theme_manager, settings=settings)
     cli_files = [Path(arg) for arg in app.arguments()[1:] if Path(arg).is_file()]
-
     splash = SplashScreen(palette=theme_manager.palette)
+    window_holder: list[MainWindow] = []
+
+    def _build_main_window() -> None:
+        window_holder.append(MainWindow(theme_manager=theme_manager, settings=settings))
 
     def _reveal_main_window() -> None:
+        if not window_holder:
+            _build_main_window()
+        window = window_holder[0]
         window.show()
         window.raise_()
         window.activateWindow()
@@ -47,5 +52,7 @@ def run(argv: list[str] | None = None) -> int:
 
     splash.finished.connect(_reveal_main_window)
     splash.start()
+    # Constrói a janela principal enquanto o splash já está visível (sem janelas soltas)
+    QTimer.singleShot(30, _build_main_window)
 
     return app.exec()
