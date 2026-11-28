@@ -27,8 +27,12 @@ class AboutDialog(FramelessDialogBase):
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
-        name = QLabel(APP_NAME)
-        name.setStyleSheet("font-size: 17px; font-weight: 700;")
+        name = QLabel(
+            f"<span style='font-weight:800; color:{palette.text};'>DV-PDF</span> "
+            f"<span style='font-weight:400; color:{palette.text_muted};'>Suite</span>"
+        )
+        name.setTextFormat(Qt.TextFormat.RichText)
+        name.setStyleSheet("font-size: 17px;")
         ver = QLabel(f"Versão {__version__} · 100% Offline")
         ver.setObjectName("MutedLabel")
         title_col.addWidget(name)

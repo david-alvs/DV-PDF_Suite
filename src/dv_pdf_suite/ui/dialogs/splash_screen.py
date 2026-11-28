@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dv_pdf_suite import APP_NAME, __version__
+from dv_pdf_suite import __version__
 from dv_pdf_suite.ui.icons.svg_icons import make_app_logo_pixmap
 from dv_pdf_suite.ui.themes.theme_manager import ThemePalette
 
@@ -74,8 +74,12 @@ class SplashScreen(QWidget):
 
         name_row = QHBoxLayout()
         name_row.setSpacing(8)
-        name_lbl = QLabel(APP_NAME)
-        name_lbl.setStyleSheet("font-size: 21px; font-weight: 800; letter-spacing: -0.3px;")
+        name_lbl = QLabel(
+            f"<span style='font-weight:800; color:{palette.text};'>DV-PDF</span> "
+            f"<span style='font-weight:400; color:{palette.text_muted};'>Suite</span>"
+        )
+        name_lbl.setTextFormat(Qt.TextFormat.RichText)
+        name_lbl.setStyleSheet("font-size: 21px; letter-spacing: -0.3px;")
         name_row.addWidget(name_lbl)
 
         badge = QLabel("v2.0")

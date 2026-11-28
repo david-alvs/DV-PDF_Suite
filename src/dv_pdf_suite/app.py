@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from dv_pdf_suite import APP_NAME, __version__
 from dv_pdf_suite.ui.dialogs import SplashScreen
+from dv_pdf_suite.ui.icons import make_app_window_icon
 from dv_pdf_suite.ui.main_window import MainWindow
 from dv_pdf_suite.ui.themes import ThemeManager
 from dv_pdf_suite.utils import AppSettings, setup_logging
@@ -32,6 +33,7 @@ def run(argv: list[str] | None = None) -> int:
     settings = AppSettings()
     theme_manager = ThemeManager(initial_mode=settings.theme_mode)
     theme_manager.apply()
+    app.setWindowIcon(make_app_window_icon(theme_manager.palette.accent))
 
     cli_files = [Path(arg) for arg in app.arguments()[1:] if Path(arg).is_file()]
     splash = SplashScreen(palette=theme_manager.palette)

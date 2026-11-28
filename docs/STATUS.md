@@ -45,7 +45,9 @@
 
 - **Identidade Visual Aprovada pelo Usuário:**
   - Cor de destaque oficial: **Vermelho PDF Elegante (`#E11D48`)**.
-  - Tema inicial padrão: seguir o tema do Windows automaticamente (`ThemeMode.AUTO`), com alternância livre entre Claro e Escuro.
+  - Ícone oficial: **Emblema DV Rubi Limpo** (gradiente rubi `#F43F5E → #E11D48 → #881337`, folha arredondada com canto dobrado translúcido, monograma `DV` branco e barra inferior) — aplicado no app (`make_app_logo_pixmap` / `make_app_window_icon`) e no `img/pdf.ico` multi-resolução.
+  - Tipografia da marca: **Estilo D** (`DV-PDF` em negrito + `Suite` regular/sutil + badge `v2.0`).
+  - Tema inicial padrão: seguir o tema do Windows automaticamente (`ThemeMode.AUTO`), com alternância livre entre Claro e Escuro salva automaticamente.
   - Foco absoluto em interface limpa, moderna e muito fácil para o usuário final.
 - **Leveza:** `PySide6-Essentials` (evita ~165 MB do WebEngine), `QListView` virtualizado (pinta apenas os cards visíveis na tela), cache LRU limitado a 180 MB.
 - **PyMuPDF 2.2:** Usar sempre `import pymupdf` (nunca `import fitz`).
