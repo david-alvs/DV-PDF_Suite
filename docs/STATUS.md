@@ -65,6 +65,10 @@
   - `PdfToolWorker` (`src/dv_pdf_suite/workers/tool_worker.py`) assíncrono com progresso real e cancelamento.
   - `CompressDialog`, `ProtectDialog`, `WatermarkDialog` (com **prévia real ao vivo** da página), `PageNumberDialog` (com **prévia real ao vivo** da página) e `MetadataDialog` (com botão 1-clique **Limpar Metadados**).
   - Menu limpo **Ferramentas ▾** na barra superior da `MainWindow` mantendo a largura confortável até em `960px`, finalizando com `ToastNotification` + botão `Abrir pasta` e comparativo de economia (%) na compressão.
+- [x] **Ajustes de UX, Documentação & Licenciamento Pós-Fase 4:**
+  - `README.md` completo e pronto para portfólio no GitHub + arquivo oficial `LICENSE` (**GNU AGPL v3.0**) + créditos na tela `Sobre`.
+  - Janela principal abre **maximizada por padrão** (`app.py`: `window.showMaximized()`) com propriedade dinâmica `windowMaximized` corrigida para borda/ícone *Restaurar*.
+  - `ModernColorPickerDialog` (`src/dv_pdf_suite/ui/dialogs/color_picker_dialog.py`) substituindo o `QColorDialog` nativo antigo + indicador circular corrigido nos `QRadioButton`.
 - [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **41 testes passando** (incluindo `tests/test_phase4_tools.py`).
 
 ---
