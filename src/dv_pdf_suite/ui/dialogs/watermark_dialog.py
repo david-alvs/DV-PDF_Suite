@@ -9,7 +9,6 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
-    QColorDialog,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -30,6 +29,7 @@ from dv_pdf_suite.core.pdf_tools import (
     render_watermark_preview,
 )
 from dv_pdf_suite.models.document import PageItem, SourceDocument
+from dv_pdf_suite.ui.dialogs.color_picker_dialog import ModernColorPickerDialog
 from dv_pdf_suite.ui.dialogs.modern_dialog import FramelessDialogBase
 from dv_pdf_suite.ui.icons.svg_icons import svg_icon
 from dv_pdf_suite.ui.themes.theme_manager import ThemePalette
@@ -344,9 +344,14 @@ class WatermarkDialog(FramelessDialogBase):
         self._schedule_preview()
 
     def _pick_custom_color(self) -> None:
-        chosen = QColorDialog.getColor(parent=self, title="Escolher cor da marca d'água")
-        if chosen.isValid():
-            self._set_color(chosen.name())
+        dlg = ModernColorPickerDialog(
+            initial_hex=self._color_hex,
+            palette=self._palette,
+            title="Escolher cor da marca d'água",
+            parent=self,
+        )
+        if dlg.exec() == dlg.DialogCode.Accepted:
+            self._set_color(dlg.selected_hex)
 
     def _choose_image(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(

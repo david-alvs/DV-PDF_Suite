@@ -395,9 +395,9 @@ def build_stylesheet(p: ThemePalette) -> str:
         color: {p.text_muted};
     }}
     QRadioButton::indicator {{
-        width: 16px;
-        height: 16px;
-        border-radius: 9px;
+        width: 15px;
+        height: 15px;
+        border-radius: 8px;
         border: 1.5px solid {p.border_strong};
         background-color: {p.surface};
     }}
@@ -405,6 +405,9 @@ def build_stylesheet(p: ThemePalette) -> str:
         border-color: {p.accent};
     }}
     QRadioButton::indicator:checked {{
+        width: 8px;
+        height: 8px;
+        border-radius: 9px;
         border: 5px solid {p.accent};
         background-color: #FFFFFF;
     }}

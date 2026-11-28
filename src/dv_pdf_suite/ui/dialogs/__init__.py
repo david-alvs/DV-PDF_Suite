@@ -1,6 +1,7 @@
 """Diálogos modais modernos e frameless do DV-PDF Suite."""
 
 from dv_pdf_suite.ui.dialogs.about_dialog import AboutDialog
+from dv_pdf_suite.ui.dialogs.color_picker_dialog import ModernColorPickerDialog
 from dv_pdf_suite.ui.dialogs.compress_dialog import CompressDialog
 from dv_pdf_suite.ui.dialogs.export_images_dialog import ExportImagesDialog
 from dv_pdf_suite.ui.dialogs.metadata_dialog import MetadataDialog
@@ -26,6 +27,7 @@ __all__ = [
     "FramelessDialogBase",
     "MetadataDialog",
     "ModernAlertDialog",
+    "ModernColorPickerDialog",
     "ModernTextInputDialog",
     "PageNumberDialog",
     "PasswordDialog",

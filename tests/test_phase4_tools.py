@@ -39,6 +39,7 @@ from dv_pdf_suite.models import DocumentWorkspace
 from dv_pdf_suite.ui.dialogs import (
     CompressDialog,
     MetadataDialog,
+    ModernColorPickerDialog,
     PageNumberDialog,
     ProtectDialog,
     WatermarkDialog,
@@ -352,7 +353,7 @@ def test_phase4_dialogs_and_main_window_end_to_end(
     assert prot_dlg._confirm_btn.isEnabled() is True
     assert prot_dlg.security_options.user_password == "minha_senha"
 
-    # WatermarkDialog com prévia ao vivo
+    # WatermarkDialog com prévia ao vivo + seletor de cor frameless moderno
     wm_dlg = WatermarkDialog(
         preview_page=ws.pages[0],
         documents=ws.all_registered_documents,
@@ -363,6 +364,13 @@ def test_phase4_dialogs_and_main_window_end_to_end(
     qtbot.addWidget(wm_dlg)
     assert wm_dlg._preview_lbl.pixmap() is not None
     assert not wm_dlg._preview_lbl.pixmap().isNull()
+
+    color_dlg = ModernColorPickerDialog(initial_hex="#E11D48", palette=theme.palette)
+    qtbot.addWidget(color_dlg)
+    assert bool(color_dlg.windowFlags() & Qt.WindowType.FramelessWindowHint) is True
+    assert color_dlg.selected_hex == "#E11D48"
+    color_dlg._on_hex_edited("#2563EB")
+    assert color_dlg.selected_hex == "#2563EB"
 
     # PageNumberDialog com prévia ao vivo
     pn_dlg = PageNumberDialog(
