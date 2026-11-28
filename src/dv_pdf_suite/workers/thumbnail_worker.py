@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtGui import QImage, QPixmap
 
@@ -79,13 +81,31 @@ class ThumbnailManager(QObject):
 
     def __init__(self, max_memory_mb: int = 180, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._cache = ThumbnailCache(max_memory_mb=max_memory_mb)
-        self._pixmap_cache: dict[tuple[object, ...], QPixmap] = {}
+        self._max_memory_mb = max(16, max_memory_mb)
+        self._cache = ThumbnailCache(max_memory_mb=self._max_memory_mb)
+        self._pixmap_cache: OrderedDict[tuple[object, ...], QPixmap] = OrderedDict()
         self._in_flight: set[tuple[object, ...]] = set()
         self._generation: int = 0
+        self._priority_seq: int = 0
         self._pool = QThreadPool(self)
         # Mantém paralelismo equilibrado sem saturar a CPU
         self._pool.setMaxThreadCount(max(2, min(4, QThreadPool.globalInstance().maxThreadCount())))
+
+    @property
+    def max_memory_mb(self) -> int:
+        return self._max_memory_mb
+
+    @property
+    def cache_used_bytes(self) -> int:
+        return self._cache.used_bytes
+
+    @property
+    def cache_entry_count(self) -> int:
+        return self._cache.entry_count
+
+    @property
+    def pixmap_cache_count(self) -> int:
+        return len(self._pixmap_cache)
 
     @staticmethod
     def build_key(page_item: PageItem, bucket_px: int) -> tuple[object, ...]:
@@ -93,12 +113,14 @@ class ThumbnailManager(QObject):
 
     @staticmethod
     def quantize_resolution(target_px: int) -> int:
-        """Agrupa resoluções em degraus discretos para maximizar cache hits ao dar zoom."""
-        if target_px <= 200:
+        """Agrupa resoluções em degraus discretos para maximizar cache hits e nitidez HiDPI."""
+        if target_px <= 220:
             return 220
-        if target_px <= 320:
+        if target_px <= 340:
             return 340
-        return 480
+        if target_px <= 480:
+            return 480
+        return 640
 
     def get_pixmap(
         self,
@@ -112,6 +134,7 @@ class ThumbnailManager(QObject):
 
         pix = self._pixmap_cache.get(key)
         if pix is not None:
+            self._pixmap_cache.move_to_end(key)
             return pix
 
         rendered = self._cache.get(key)
@@ -122,6 +145,9 @@ class ThumbnailManager(QObject):
 
         if key not in self._in_flight:
             self._in_flight.add(key)
+            # Prioridade crescente (LIFO efetivo): páginas solicitadas mais recentemente
+            # (visíveis agora após rolagem rápida) são renderizadas antes das antigas.
+            self._priority_seq += 1
             task = _ThumbnailTask(
                 cache_key=key,
                 page_item=page_item,
@@ -131,16 +157,16 @@ class ThumbnailManager(QObject):
                 manager_generation_fn=lambda: self._generation,
             )
             task.signals.finished.connect(self._on_task_finished)
-            self._pool.start(task)
+            self._pool.start(task, priority=self._priority_seq)
 
         return None
 
     def _store_pixmap(self, key: tuple[object, ...], pixmap: QPixmap) -> None:
         self._pixmap_cache[key] = pixmap
-        # Mantém cache de QPixmap alinhado ao cache LRU para não vazar memória GPU/Qt
-        if len(self._pixmap_cache) > 260:
-            oldest_key = next(iter(self._pixmap_cache))
-            self._pixmap_cache.pop(oldest_key, None)
+        self._pixmap_cache.move_to_end(key)
+        # Mantém cache LRU de QPixmap limitado para não vazar memória GPU/Qt
+        while len(self._pixmap_cache) > 260:
+            self._pixmap_cache.popitem(last=False)
 
     def _on_task_finished(self, cache_key: tuple[object, ...], rendered: object) -> None:
         self._in_flight.discard(cache_key)
@@ -152,14 +178,17 @@ class ThumbnailManager(QObject):
     def cancel_pending(self) -> None:
         """Invalida tarefas pendentes antigas (sem travar a UI)."""
         self._generation += 1
+        self._priority_seq = 0
         self._in_flight.clear()
+        self._pool.clear()
 
     def clear_all(self) -> None:
         self.cancel_pending()
         self._cache.clear()
         self._pixmap_cache.clear()
+        PdfEngine.release_cached_handles()
 
     def shutdown(self) -> None:
         self.cancel_pending()
-        self._pool.clear()
         self._pool.waitForDone(1500)
+        PdfEngine.release_cached_handles()

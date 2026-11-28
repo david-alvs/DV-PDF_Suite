@@ -6,15 +6,18 @@ execução em threads de background.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import logging
 import os
 import re
 import tempfile
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from threading import RLock, get_ident
 from uuid import uuid4
 
 import pymupdf
@@ -90,6 +93,169 @@ class ImageExportOptions:
 
 ProgressCallback = Callable[[int, int, str], None]
 CancelCheck = Callable[[], bool]
+
+
+class _CachedPdfHandle:
+    """Entrada de handle PyMuPDF aberta em cache com lock próprio por handle."""
+
+    __slots__ = ("doc", "mtime_ns", "size", "password", "lock")
+
+    def __init__(
+        self,
+        doc: pymupdf.Document,
+        mtime_ns: int,
+        size: int,
+        password: str | None,
+    ) -> None:
+        self.doc = doc
+        self.mtime_ns = mtime_ns
+        self.size = size
+        self.password = password
+        self.lock = RLock()
+
+
+class _PdfHandlePool:
+    """Pool LRU thread-safe de handles PyMuPDF por (thread_id, path).
+
+    Acelera drasticamente a renderização de miniaturas em PDFs grandes (500+ páginas)
+    evitando reabrir e re-parsear o xref a cada página, mantendo controle estrito de
+    handles abertos e liberação imediata antes de sobrescritas ou encerramento (RN-003/RN-014).
+    """
+
+    def __init__(self, max_handles: int = 24) -> None:
+        self._max_handles = max(4, max_handles)
+        self._lock = RLock()
+        self._entries: OrderedDict[tuple[int, Path], _CachedPdfHandle] = OrderedDict()
+
+    def render_page(
+        self,
+        source_doc: SourceDocument,
+        page_index: int,
+        extra_rotation: int,
+        max_side_px: int,
+    ) -> RenderedImage:
+        resolved = source_doc.path.resolve()
+        stat = resolved.stat()
+        mtime_ns = stat.st_mtime_ns
+        size = stat.st_size
+        key = (get_ident(), resolved)
+
+        entry = self._acquire_or_open(
+            key=key,
+            resolved=resolved,
+            mtime_ns=mtime_ns,
+            size=size,
+            password=source_doc.password,
+        )
+
+        with entry.lock:
+            if entry.doc.is_closed:
+                # Handle foi fechado concorrentemente por release(); reabre uma vez
+                entry = self._acquire_or_open(
+                    key=key,
+                    resolved=resolved,
+                    mtime_ns=mtime_ns,
+                    size=size,
+                    password=source_doc.password,
+                )
+            with entry.lock:
+                page = entry.doc.load_page(page_index)
+                rect = page.rect
+                longest = max(rect.width, rect.height, 1.0)
+                zoom = max_side_px / longest
+                matrix = pymupdf.Matrix(zoom, zoom).prerotate(extra_rotation)
+                pix = page.get_pixmap(matrix=matrix, alpha=False, colorspace=pymupdf.csRGB)
+                return RenderedImage(
+                    width=pix.width,
+                    height=pix.height,
+                    bytes_per_line=pix.stride,
+                    data=bytes(pix.samples),
+                )
+
+    def _acquire_or_open(
+        self,
+        key: tuple[int, Path],
+        resolved: Path,
+        mtime_ns: int,
+        size: int,
+        password: str | None,
+    ) -> _CachedPdfHandle:
+        stale_entries: list[_CachedPdfHandle] = []
+        with self._lock:
+            existing = self._entries.get(key)
+            if (
+                existing is not None
+                and not existing.doc.is_closed
+                and existing.mtime_ns == mtime_ns
+                and existing.size == size
+                and existing.password == password
+            ):
+                self._entries.move_to_end(key)
+                return existing
+
+            if existing is not None:
+                self._entries.pop(key, None)
+                stale_entries.append(existing)
+
+        for stale in stale_entries:
+            self._close_entry(stale)
+
+        doc = pymupdf.open(resolved)
+        try:
+            if doc.needs_pass and password is not None:
+                doc.authenticate(password)
+        except Exception:
+            doc.close()
+            raise
+
+        new_entry = _CachedPdfHandle(doc=doc, mtime_ns=mtime_ns, size=size, password=password)
+        evicted: list[_CachedPdfHandle] = []
+        with self._lock:
+            old = self._entries.pop(key, None)
+            if old is not None:
+                evicted.append(old)
+            self._entries[key] = new_entry
+            while len(self._entries) > self._max_handles:
+                _, oldest = self._entries.popitem(last=False)
+                evicted.append(oldest)
+
+        for item in evicted:
+            self._close_entry(item)
+        return new_entry
+
+    def release(self, path: Path | None = None) -> int:
+        """Fecha handles em cache para um arquivo específico ou para todos os arquivos."""
+        target = path.resolve() if path is not None else None
+        to_close: list[_CachedPdfHandle] = []
+        with self._lock:
+            if target is None:
+                to_close.extend(self._entries.values())
+                self._entries.clear()
+            else:
+                matching_keys = [k for k in self._entries if k[1] == target]
+                for k in matching_keys:
+                    entry = self._entries.pop(k, None)
+                    if entry is not None:
+                        to_close.append(entry)
+
+        for entry in to_close:
+            self._close_entry(entry)
+        return len(to_close)
+
+    @property
+    def open_handle_count(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    @staticmethod
+    def _close_entry(entry: _CachedPdfHandle) -> None:
+        with entry.lock:
+            if not entry.doc.is_closed:
+                with contextlib.suppress(Exception):
+                    entry.doc.close()
+
+
+_PDF_HANDLE_POOL = _PdfHandlePool(max_handles=24)
 
 
 class PdfEngine:
@@ -244,24 +410,23 @@ class PdfEngine:
         extra_rotation: int,
         max_side_px: int,
     ) -> RenderedImage:
-        doc = pymupdf.open(source_doc.path)
-        try:
-            if doc.needs_pass and source_doc.password is not None:
-                doc.authenticate(source_doc.password)
-            page = doc.load_page(page_index)
-            rect = page.rect
-            longest = max(rect.width, rect.height, 1.0)
-            zoom = max_side_px / longest
-            matrix = pymupdf.Matrix(zoom, zoom).prerotate(extra_rotation)
-            pix = page.get_pixmap(matrix=matrix, alpha=False, colorspace=pymupdf.csRGB)
-            return RenderedImage(
-                width=pix.width,
-                height=pix.height,
-                bytes_per_line=pix.stride,
-                data=bytes(pix.samples),
-            )
-        finally:
-            doc.close()
+        return _PDF_HANDLE_POOL.render_page(
+            source_doc=source_doc,
+            page_index=page_index,
+            extra_rotation=extra_rotation,
+            max_side_px=max_side_px,
+        )
+
+    @staticmethod
+    def release_cached_handles(path: str | Path | None = None) -> int:
+        """Fecha handles PyMuPDF mantidos em cache para o arquivo (ou todos se None)."""
+        target = Path(path) if path is not None else None
+        return _PDF_HANDLE_POOL.release(target)
+
+    @staticmethod
+    def cached_handle_count() -> int:
+        """Retorna a quantidade de handles PyMuPDF atualmente em cache."""
+        return _PDF_HANDLE_POOL.open_handle_count
 
     @staticmethod
     def ensure_pdf_extension(output_path: str | Path) -> Path:
@@ -364,6 +529,148 @@ class PdfEngine:
         raise PdfError(f"Tipo de página não suportado: {page_item.source_type}")
 
     @staticmethod
+    def _open_source_pdf(
+        src_doc: SourceDocument,
+        opened_pdfs: dict[str, pymupdf.Document],
+    ) -> pymupdf.Document:
+        """Abre (ou reaproveita) um documento PDF fonte com validação e autenticação."""
+        if not src_doc.path.exists():
+            raise PdfError(
+                f"O arquivo original '{src_doc.name}' não foi encontrado no disco "
+                "(pode ter sido movido ou excluído)."
+            )
+        src_pdf = opened_pdfs.get(src_doc.id)
+        if src_pdf is None or src_pdf.is_closed:
+            try:
+                src_pdf = pymupdf.open(src_doc.path)
+            except Exception as exc:
+                raise CorruptedPdfError(f"Erro ao reabrir '{src_doc.name}': {exc}") from exc
+            if (
+                src_pdf.needs_pass
+                and src_doc.password is not None
+                and not src_pdf.authenticate(src_doc.password)
+            ):
+                src_pdf.close()
+                raise InvalidPasswordError(f"Falha ao autenticar '{src_doc.name}'.")
+            opened_pdfs[src_doc.id] = src_pdf
+        return src_pdf
+
+    @staticmethod
+    def append_workspace_pages_batch(
+        out_doc: pymupdf.Document,
+        pages: list[PageItem],
+        documents: dict[str, SourceDocument],
+        opened_pdfs: dict[str, pymupdf.Document],
+        *,
+        progress_cb: ProgressCallback | None = None,
+        progress_offset: int = 0,
+        progress_total: int | None = None,
+        progress_label_fn: Callable[[int, int], str] | None = None,
+        is_cancelled: CancelCheck | None = None,
+        toc_entries: list[list[object]] | None = None,
+        chunk_size: int = 128,
+    ) -> None:
+        """Insere páginas em lotes contíguos (O(N) em vez de O(N²)) com fallback resiliente."""
+        total_items = len(pages)
+        total_steps = progress_total if progress_total is not None else total_items
+        last_source_id: str | None = None
+        i = 0
+
+        while i < total_items:
+            if is_cancelled is not None and is_cancelled():
+                raise InterruptedError("Operação cancelada pelo usuário.")
+
+            first = pages[i]
+            # Agrupa faixas contíguas crescentes de páginas PDF do mesmo documento
+            if first.source_type == PageSourceType.PDF and first.source_id:
+                run_end = i + 1
+                while (
+                    run_end < total_items
+                    and (run_end - i) < chunk_size
+                    and pages[run_end].source_type == PageSourceType.PDF
+                    and pages[run_end].source_id == first.source_id
+                    and pages[run_end].source_page_index == pages[run_end - 1].source_page_index + 1
+                ):
+                    run_end += 1
+
+                run_len = run_end - i
+                if run_len >= 2:
+                    src_doc = documents.get(first.source_id)
+                    if src_doc is None:
+                        raise PdfError(f"Documento fonte indisponível para a página {i + 1}.")
+
+                    if progress_cb is not None:
+                        label = (
+                            progress_label_fn(i, total_items)
+                            if progress_label_fn is not None
+                            else f"Processando páginas {i + 1}–{run_end} de {total_items}..."
+                        )
+                        progress_cb(progress_offset + i, total_steps, label)
+
+                    src_pdf = PdfEngine._open_source_pdf(src_doc, opened_pdfs)
+                    start_out_idx = out_doc.page_count
+                    from_p = first.source_page_index
+                    to_p = pages[run_end - 1].source_page_index
+                    try:
+                        out_doc.insert_pdf(src_pdf, from_page=from_p, to_page=to_p)
+                        for offset in range(run_len):
+                            rot = pages[i + offset].rotation
+                            if rot:
+                                inserted = out_doc[start_out_idx + offset]
+                                inserted.set_rotation((inserted.rotation + rot) % 360)
+                    except Exception as batch_exc:
+                        _log.warning(
+                            "Inserção em bloco (%d-%d) falhou em '%s' (%s); "
+                            "usando modo página a página.",
+                            from_p + 1,
+                            to_p + 1,
+                            src_doc.name,
+                            batch_exc,
+                        )
+                        # Remove páginas eventualmente inseridas parcialmente pelo bloco
+                        while out_doc.page_count > start_out_idx:
+                            out_doc.delete_page(out_doc.page_count - 1)
+                        for k in range(i, run_end):
+                            if is_cancelled is not None and is_cancelled():
+                                raise InterruptedError("Operação cancelada pelo usuário.") from None
+                            PdfEngine._append_workspace_page(
+                                out_doc=out_doc,
+                                page_item=pages[k],
+                                documents=documents,
+                                opened_pdfs=opened_pdfs,
+                                display_page_num=k + 1,
+                            )
+
+                    if toc_entries is not None and src_doc.id != last_source_id:
+                        toc_entries.append([1, src_doc.path.stem, start_out_idx + 1])
+                        last_source_id = src_doc.id
+                    i = run_end
+                    continue
+
+            if progress_cb is not None:
+                label = (
+                    progress_label_fn(i, total_items)
+                    if progress_label_fn is not None
+                    else f"Processando página {i + 1} de {total_items}..."
+                )
+                progress_cb(progress_offset + i, total_steps, label)
+
+            start_out_idx = out_doc.page_count
+            src_doc = PdfEngine._append_workspace_page(
+                out_doc=out_doc,
+                page_item=first,
+                documents=documents,
+                opened_pdfs=opened_pdfs,
+                display_page_num=i + 1,
+            )
+            if src_doc is None:
+                last_source_id = None
+            elif toc_entries is not None and src_doc.id != last_source_id:
+                toc_entries.append([1, src_doc.path.stem, start_out_idx + 1])
+                last_source_id = src_doc.id
+            i += 1
+
+    @staticmethod
     def _save_pdf_atomic(
         out_doc: pymupdf.Document,
         dest_path: Path,
@@ -382,6 +689,9 @@ class PdfEngine:
                 handle = opened_pdfs.pop(doc_id, None)
                 if handle is not None and not handle.is_closed:
                     handle.close()
+
+        # Garante que nenhum handle de renderização bloqueie a substituição no Windows (RN-003)
+        PdfEngine.release_cached_handles(resolved)
 
         tmp_path: Path | None = None
         try:
@@ -434,32 +744,18 @@ class PdfEngine:
         opened_pdfs: dict[str, pymupdf.Document] = {}
         out_doc = pymupdf.open()
         toc_entries: list[list[object]] = []
-        last_source_id: str | None = None
 
         try:
-            for out_idx, page_item in enumerate(pages):
-                if is_cancelled is not None and is_cancelled():
-                    raise InterruptedError("Exportação cancelada pelo usuário.")
-
-                if progress_cb is not None:
-                    progress_cb(
-                        out_idx,
-                        total,
-                        f"Processando página {out_idx + 1} de {total}...",
-                    )
-
-                src_doc = PdfEngine._append_workspace_page(
-                    out_doc=out_doc,
-                    page_item=page_item,
-                    documents=documents,
-                    opened_pdfs=opened_pdfs,
-                    display_page_num=out_idx + 1,
-                )
-                if src_doc is None:
-                    last_source_id = None
-                elif opts.create_bookmarks and src_doc.id != last_source_id:
-                    toc_entries.append([1, src_doc.path.stem, out_idx + 1])
-                    last_source_id = src_doc.id
+            PdfEngine.append_workspace_pages_batch(
+                out_doc=out_doc,
+                pages=pages,
+                documents=documents,
+                opened_pdfs=opened_pdfs,
+                progress_cb=progress_cb,
+                progress_total=total,
+                is_cancelled=is_cancelled,
+                toc_entries=toc_entries if opts.create_bookmarks else None,
+            )
 
             if opts.create_bookmarks and len(toc_entries) > 1:
                 out_doc.set_toc(toc_entries)
@@ -544,24 +840,29 @@ class PdfEngine:
 
                     part_doc = pymupdf.open()
                     try:
-                        for idx in page_indices:
-                            if is_cancelled is not None and is_cancelled():
-                                raise InterruptedError("Divisão cancelada pelo usuário.")
-                            if progress_cb is not None:
-                                progress_cb(
-                                    processed,
-                                    total_steps,
-                                    f"Gerando parte {part_idx} de {total_parts} "
-                                    f"(página {idx + 1})...",
-                                )
-                            PdfEngine._append_workspace_page(
-                                out_doc=part_doc,
-                                page_item=pages[idx],
-                                documents=documents,
-                                opened_pdfs=opened_pdfs,
-                                display_page_num=idx + 1,
-                            )
-                            processed += 1
+                        group_pages = [pages[idx] for idx in page_indices]
+
+                        def _part_label(
+                            k: int,
+                            _n: int,
+                            p: int = part_idx,
+                            tp: int = total_parts,
+                            idxs: list[int] = page_indices,
+                        ) -> str:
+                            return f"Gerando parte {p} de {tp} (página {idxs[k] + 1})..."
+
+                        PdfEngine.append_workspace_pages_batch(
+                            out_doc=part_doc,
+                            pages=group_pages,
+                            documents=documents,
+                            opened_pdfs=opened_pdfs,
+                            progress_cb=progress_cb,
+                            progress_offset=processed,
+                            progress_total=total_steps,
+                            progress_label_fn=_part_label,
+                            is_cancelled=is_cancelled,
+                        )
+                        processed += len(group_pages)
 
                         out_file = dest_dir / f"{prefix}_{part_idx:0{pad}d}.pdf"
                         saved = PdfEngine._save_pdf_atomic(

@@ -58,12 +58,14 @@ Toda edição acontece sobre uma **Área de Trabalho Virtual não-destrutiva** c
 | `Ctrl+Shift+S` | Dividir PDF em múltiplos arquivos |
 | `Ctrl+E` | Exportar páginas como imagens (PNG/JPEG) |
 | `Ctrl+Z` / `Ctrl+Y` | Desfazer / Refazer |
-| `Espaço` / Duplo clique | Abrir visualização rápida (Preview) |
-| `Ctrl+R` | Girar páginas selecionadas em `+90°` |
+| `Espaço` / `Enter` / Duplo clique | Abrir visualização rápida (Preview) |
+| `Ctrl+R` / `Ctrl+Shift+R` | Girar páginas selecionadas em `+90°` / `-90°` |
 | `Ctrl+D` | Duplicar páginas selecionadas |
 | `Delete` | Excluir páginas selecionadas |
-| `Ctrl+A` / `Esc` | Selecionar todas / Limpar seleção |
-| `Ctrl + Scroll` | Ajustar tamanho das miniaturas |
+| `Ctrl+A` / `Ctrl+I` / `Esc` | Selecionar todas / Inverter seleção / Limpar seleção |
+| `Ctrl + Scroll` / `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Ajustar ou restaurar tamanho das miniaturas |
+| `Ctrl+B` | Mostrar ou ocultar painel lateral de arquivos |
+| `F1` | Abrir guia interativo de atalhos de teclado |
 
 ---
 
@@ -94,6 +96,10 @@ uv run pytest -v
 # Verificar qualidade de código e formatação (Ruff)
 uv run ruff check .
 uv run ruff format --check .
+
+# Gerar executável Windows standalone (.exe) via PyInstaller
+uv run python packaging/build_windows.py                 # Portátil único (dist/DV-PDF_Suite.exe)
+uv run python packaging/build_windows.py --mode onedir   # Pasta otimizada de abertura rápida
 ```
 
 ### Arquitetura do Projeto
@@ -102,6 +108,7 @@ uv run ruff format --check .
 DV-PDF_Suite/
 ├── main.py                        # Ponto de entrada enxuto da aplicação
 ├── pyproject.toml                 # Dependências (uv), pytest e ruff
+├── packaging/                     # Spec PyInstaller, script de build e metadados Windows (.exe)
 ├── docs/
 │   ├── REGRAS_DE_NEGOCIO.md       # Regras de negócio, requisitos e roadmap
 │   └── STATUS.md                  # Status atual e handover do desenvolvimento
@@ -133,7 +140,7 @@ DV-PDF_Suite/
 - [x] **Fase 2 — MVP Visual:** Workspace com Undo/Redo, grade virtualizada com cache LRU, drag & drop ao vivo, preview rápido e exportação atômica.
 - [x] **Fase 3 — Divisão & Imagens:** Dividir PDF (4 modos) e exportar páginas como PNG/JPEG (`72/150/300 DPI`).
 - [x] **Fase 4 — Ferramentas Avançadas:** Compressão com comparativo (%), proteção AES-256/desbloqueio, marca d'água e numeração com prévia ao vivo, metadados e limpeza XMP.
-- [ ] **Fase 5 — Polimento & Distribuição:** Stress tests 500+ páginas, ajustes High-DPI e executável Windows standalone (`.exe`).
+- [x] **Fase 5 — Polimento, Performance Extreme & Build `.exe`:** Pool LRU de handles PyMuPDF, inserção em blocos `O(N)`, lookup `O(1)` na grade, stress tests com 520 páginas, High-DPI, guia de atalhos (`F1`) e executável Windows standalone (`DV-PDF_Suite.exe`).
 - [ ] **Fase 6 — Recursos Avançados (v2.1+):** Busca de texto, assinatura visual, recorte de margens e OCR local opcional.
 
 ---

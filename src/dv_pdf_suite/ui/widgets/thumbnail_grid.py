@@ -72,9 +72,18 @@ class ThumbnailListModel(QAbstractListModel):
         self._workspace = workspace
         self._thumbnails = thumbnails
         self._pages: list[PageItem] = workspace.pages
+        self._key_to_rows: dict[tuple[object, ...], list[int]] = {}
         self._drag_origin_pages: list[PageItem] | None = None
         self._dragging_ids: set[str] = set()
+        self._rebuild_key_index()
         self._thumbnails.thumbnail_ready.connect(self._on_thumbnail_ready)
+
+    def _rebuild_key_index(self) -> None:
+        """Mantém índice O(1) de cache_key_base -> linhas para PDFs com 500+ páginas."""
+        index: dict[tuple[object, ...], list[int]] = {}
+        for row, page in enumerate(self._pages):
+            index.setdefault(page.cache_key_base, []).append(row)
+        self._key_to_rows = index
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: B008
         if parent.isValid():
@@ -147,6 +156,7 @@ class ThumbnailListModel(QAbstractListModel):
 
         self.layoutAboutToBeChanged.emit()
         self._pages = new_order
+        self._rebuild_key_index()
         self.layoutChanged.emit()
         return True
 
@@ -165,6 +175,7 @@ class ThumbnailListModel(QAbstractListModel):
         if not commit:
             self.layoutAboutToBeChanged.emit()
             self._pages = origin
+            self._rebuild_key_index()
             self.layoutChanged.emit()
             return None, []
 
@@ -178,12 +189,17 @@ class ThumbnailListModel(QAbstractListModel):
         self._dragging_ids.clear()
         self.beginResetModel()
         self._pages = self._workspace.pages
+        self._rebuild_key_index()
         self.endResetModel()
 
     def _on_thumbnail_ready(self, cache_key: tuple[object, ...]) -> None:
         base_key = cache_key[:4]
-        for row, page in enumerate(self._pages):
-            if page.cache_key_base == base_key:
+        rows = self._key_to_rows.get(base_key)
+        if not rows:
+            return
+        total = len(self._pages)
+        for row in rows:
+            if 0 <= row < total:
                 idx = self.index(row)
                 self.dataChanged.emit(idx, idx)
 
@@ -408,7 +424,9 @@ class ThumbnailDelegate(QStyledItemDelegate):
         painter.fillPath(area_path, QColor(p.surface_alt))
 
         inner_box = thumb_area.adjusted(8, 8, -8, -8)
-        target_px = int(max(inner_box.width(), inner_box.height()) * 1.6)
+        device = painter.device()
+        dpr = max(1.25, min(2.5, float(device.devicePixelRatioF()) if device is not None else 1.5))
+        target_px = int(max(inner_box.width(), inner_box.height()) * dpr)
         src_doc = self._workspace.get_document(page.source_id)
         pixmap = self._thumbnails.get_pixmap(page, src_doc, target_px)
 
@@ -638,11 +656,14 @@ class ThumbnailGridView(QListView):
         hint = self._delegate.sizeHint(QStyleOptionViewItem(), first_idx)
         w = int(hint.width() * 0.78)
         h = int(hint.height() * 0.78)
-        pix = QPixmap(w, h)
+        dpr = max(1.0, min(2.5, float(self.devicePixelRatioF())))
+        pix = QPixmap(round(w * dpr), round(h * dpr))
+        pix.setDevicePixelRatio(dpr)
         pix.fill(Qt.GlobalColor.transparent)
 
         painter = QPainter(pix)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.setOpacity(0.88)
 
         p = self._palette
@@ -656,7 +677,7 @@ class ThumbnailGridView(QListView):
         page = first_idx.data(ROLE_PAGE_ITEM)
         if isinstance(page, PageItem):
             src_doc = self._workspace.get_document(page.source_id)
-            thumb = self._thumbnails.get_pixmap(page, src_doc, max(w, h))
+            thumb = self._thumbnails.get_pixmap(page, src_doc, int(max(w, h) * dpr))
             if thumb is not None and not thumb.isNull():
                 box = card.adjusted(10, 12, -10, -24)
                 scale = min(
@@ -696,7 +717,10 @@ class ThumbnailGridView(QListView):
         drag = QDrag(self)
         drag.setMimeData(mime)
         drag.setPixmap(drag_pixmap)
-        drag.setHotSpot(QPoint(drag_pixmap.width() // 2, drag_pixmap.height() // 2))
+        dpr = max(1.0, drag_pixmap.devicePixelRatio())
+        drag.setHotSpot(
+            QPoint(int(drag_pixmap.width() / (2 * dpr)), int(drag_pixmap.height() / (2 * dpr)))
+        )
 
         drag.exec(Qt.DropAction.MoveAction)
 
@@ -727,25 +751,37 @@ class ThumbnailGridView(QListView):
         return max(0, min(target, count - 1))
 
     # --- Mouse hover & clique nos botões rápidos do card ---
+    def _update_hover_state(self, new_row: int, new_action: str | None) -> None:
+        old_row = self._delegate._hovered_row
+        old_action = self._delegate._hovered_action
+        if old_row == new_row and old_action == new_action:
+            return
+
+        self._delegate.set_hover_state(new_row, new_action)
+        self.viewport().setCursor(
+            Qt.CursorShape.PointingHandCursor if new_action else Qt.CursorShape.ArrowCursor
+        )
+        # Repinta apenas os cartões afetados em vez da viewport inteira (economia enorme de CPU)
+        vp = self.viewport()
+        count = self._model.rowCount()
+        for r in {old_row, new_row}:
+            if 0 <= r < count:
+                rect = self.visualRect(self._model.index(r))
+                if rect.isValid():
+                    vp.update(rect.adjusted(-4, -4, 4, 4))
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         pos = event.position().toPoint()
         index = self.indexAt(pos)
         if index.isValid():
             action = self._delegate.hit_test_action(self.visualRect(index), pos)
-            self._delegate.set_hover_state(index.row(), action)
-            self.viewport().setCursor(
-                Qt.CursorShape.PointingHandCursor if action else Qt.CursorShape.ArrowCursor
-            )
+            self._update_hover_state(index.row(), action)
         else:
-            self._delegate.set_hover_state(-1, None)
-            self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
-        self.viewport().update()
+            self._update_hover_state(-1, None)
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:
-        self._delegate.set_hover_state(-1, None)
-        self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
-        self.viewport().update()
+        self._update_hover_state(-1, None)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -774,7 +810,7 @@ class ThumbnailGridView(QListView):
         super().wheelEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key.Key_Space:
+        if event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
             rows = self.selected_rows()
             if rows:
                 self.preview_requested.emit(rows[0])

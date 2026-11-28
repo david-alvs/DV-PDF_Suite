@@ -72,18 +72,16 @@ def _build_workspace_doc(
     out_doc = pymupdf.open()
     total = total_steps_override or len(pages)
     try:
-        for idx, page_item in enumerate(pages):
-            if is_cancelled is not None and is_cancelled():
-                raise InterruptedError("Operação cancelada pelo usuário.")
-            if progress_cb is not None:
-                progress_cb(idx, total, f"{progress_prefix} {idx + 1} de {len(pages)}...")
-            PdfEngine._append_workspace_page(
-                out_doc=out_doc,
-                page_item=page_item,
-                documents=documents,
-                opened_pdfs=opened_pdfs,
-                display_page_num=idx + 1,
-            )
+        PdfEngine.append_workspace_pages_batch(
+            out_doc=out_doc,
+            pages=pages,
+            documents=documents,
+            opened_pdfs=opened_pdfs,
+            progress_cb=progress_cb,
+            progress_total=total,
+            progress_label_fn=lambda idx, n: f"{progress_prefix} {idx + 1} de {n}...",
+            is_cancelled=is_cancelled,
+        )
         return out_doc
     except Exception:
         if not out_doc.is_closed:
@@ -116,6 +114,9 @@ def _save_doc_atomic_advanced(
         if not src_pdf.is_closed:
             src_pdf.close()
     opened_pdfs.clear()
+
+    # Libera handles em cache de renderização antes da substituição atômica (RN-003)
+    PdfEngine.release_cached_handles(resolved)
 
     # Garante referência aos documentos caso precisemos no futuro (RN-003 atendido acima)
     _ = documents

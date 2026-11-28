@@ -116,15 +116,15 @@ class SplashScreen(QWidget):
         layout.addLayout(footer)
 
         self._bar_anim = QPropertyAnimation(self._progress, b"value", self)
-        self._bar_anim.setDuration(180)
+        self._bar_anim.setDuration(110)
         self._bar_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade_anim.setDuration(200)
+        self._fade_anim.setDuration(150)
         self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         self._timer = QTimer(self)
-        self._timer.setInterval(190)
+        self._timer.setInterval(110)
         self._timer.timeout.connect(self._advance_step)
 
         self._center_on_screen()
