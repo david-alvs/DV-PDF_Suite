@@ -61,10 +61,10 @@ class FilesSidebar(QFrame):
         super().__init__(parent)
         self._palette = palette
         self.setObjectName("SidebarPanel")
-        self.setFixedWidth(268)
+        self.setFixedWidth(276)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 14, 12, 14)
+        layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(12)
 
         # Cabeçalho
@@ -82,16 +82,21 @@ class FilesSidebar(QFrame):
         header.addWidget(self._select_all_btn)
         layout.addLayout(header)
 
-        # Área rolável de cards de arquivo
+        # Área rolável de cards de arquivo (viewport transparente sem caixa escura interna)
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.viewport().setAutoFillBackground(False)
+        self._scroll.viewport().setStyleSheet("background: transparent;")
 
         self._list_container = QWidget()
+        self._list_container.setAutoFillBackground(False)
+        self._list_container.setStyleSheet("background: transparent;")
         self._list_container.setMinimumWidth(0)
         self._list_layout = QVBoxLayout(self._list_container)
-        # Margem direita protege bordas arredondadas caso a scrollbar vertical apareça
-        self._list_layout.setContentsMargins(0, 0, 6, 0)
+        # Respiro simétrico em todos os lados e folga extra à direita para a scrollbar
+        self._list_layout.setContentsMargins(2, 4, 8, 4)
         self._list_layout.setSpacing(8)
         self._list_layout.addStretch()
 
