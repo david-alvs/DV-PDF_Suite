@@ -1,0 +1,51 @@
+"""Inicialização da aplicação DV-PDF Suite com tela de abertura moderna."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QApplication
+
+from dv_pdf_suite import APP_NAME, __version__
+from dv_pdf_suite.ui.dialogs import SplashScreen
+from dv_pdf_suite.ui.main_window import MainWindow
+from dv_pdf_suite.ui.themes import ThemeManager
+from dv_pdf_suite.utils import AppSettings, setup_logging
+
+
+def run(argv: list[str] | None = None) -> int:
+    """Ponto de entrada principal da interface gráfica."""
+    setup_logging()
+
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
+    app = QApplication(argv if argv is not None else sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setApplicationVersion(__version__)
+    app.setOrganizationName("DavidAlves")
+    app.setFont(QFont("Segoe UI", 10))
+
+    settings = AppSettings()
+    theme_manager = ThemeManager(initial_mode=settings.theme_mode)
+    theme_manager.apply()
+
+    window = MainWindow(theme_manager=theme_manager, settings=settings)
+    cli_files = [Path(arg) for arg in app.arguments()[1:] if Path(arg).is_file()]
+
+    splash = SplashScreen(palette=theme_manager.palette)
+
+    def _reveal_main_window() -> None:
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if cli_files:
+            window.import_files(cli_files)
+
+    splash.finished.connect(_reveal_main_window)
+    splash.start()
+
+    return app.exec()

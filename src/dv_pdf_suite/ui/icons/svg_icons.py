@@ -1,0 +1,185 @@
+"""Biblioteca embutida de ícones SVG (estilo Lucide) renderizados com nitidez HiDPI."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+
+_ICON_PATHS: dict[str, str] = {
+    "plus": ('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+    "save": (
+        '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>'
+        '<polyline points="17 21 17 13 7 13 7 21"/>'
+        '<polyline points="7 3 7 8 15 8"/>'
+    ),
+    "undo": ('<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'),
+    "redo": ('<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>'),
+    "rotate_cw": (
+        '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'
+    ),
+    "rotate_ccw": (
+        '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'
+    ),
+    "copy": (
+        '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>'
+        '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+    ),
+    "trash": (
+        '<polyline points="3 6 5 6 21 6"/>'
+        '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'
+        '<path d="M10 11v6"/>'
+        '<path d="M14 11v6"/>'
+        '<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'
+    ),
+    "extract": (
+        '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
+        '<polyline points="17 8 12 3 7 8"/>'
+        '<line x1="12" y1="3" x2="12" y2="15"/>'
+    ),
+    "upload": (
+        '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
+        '<polyline points="17 8 12 3 7 8"/>'
+        '<line x1="12" y1="3" x2="12" y2="15"/>'
+    ),
+    "file_plus": (
+        '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+        '<polyline points="14 2 14 8 20 8"/>'
+        '<line x1="12" y1="18" x2="12" y2="12"/>'
+        '<line x1="9" y1="15" x2="15" y2="15"/>'
+    ),
+    "file_text": (
+        '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+        '<polyline points="14 2 14 8 20 8"/>'
+        '<line x1="16" y1="13" x2="8" y2="13"/>'
+        '<line x1="16" y1="17" x2="8" y2="17"/>'
+    ),
+    "sun": (
+        '<circle cx="12" cy="12" r="4"/>'
+        '<path d="M12 2v2"/><path d="M12 20v2"/>'
+        '<path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>'
+        '<path d="M2 12h2"/><path d="M20 12h2"/>'
+        '<path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+    ),
+    "moon": '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    "sidebar": (
+        '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>'
+        '<line x1="9" y1="3" x2="9" y2="21"/>'
+    ),
+    "search": ('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>'),
+    "eye": (
+        '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+    ),
+    "x": '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    "info": (
+        '<circle cx="12" cy="12" r="10"/>'
+        '<line x1="12" y1="16" x2="12" y2="12"/>'
+        '<line x1="12" y1="8" x2="12.01" y2="8"/>'
+    ),
+    "arrows_reverse": ('<path d="m7 16-4-4 4-4"/><path d="M3 12h18"/><path d="m17 8 4 4-4 4"/>'),
+    "zoom_in": (
+        '<circle cx="11" cy="11" r="8"/>'
+        '<line x1="21" y1="21" x2="16.65" y2="16.65"/>'
+        '<line x1="11" y1="8" x2="11" y2="14"/>'
+        '<line x1="8" y1="11" x2="14" y2="11"/>'
+    ),
+    "zoom_out": (
+        '<circle cx="11" cy="11" r="8"/>'
+        '<line x1="21" y1="21" x2="16.65" y2="16.65"/>'
+        '<line x1="8" y1="11" x2="14" y2="11"/>'
+    ),
+    "chevron_left": '<polyline points="15 18 9 12 15 6"/>',
+    "chevron_right": '<polyline points="9 18 15 12 9 6"/>',
+    "check_square": (
+        '<polyline points="9 11 12 14 22 4"/>'
+        '<path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'
+    ),
+    "filter": '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
+    "win_minimize": '<line x1="5" y1="12" x2="19" y2="12"/>',
+    "win_maximize": '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
+    "win_restore": (
+        '<rect x="5" y="8" width="11" height="11" rx="1.5"/>'
+        '<path d="M8 8V6.5A1.5 1.5 0 0 1 9.5 5H18a1.5 1.5 0 0 1 '
+        '1.5 1.5V15a1.5 1.5 0 0 1-1.5 1.5H16"/>'
+    ),
+    "check_circle": (
+        '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
+    ),
+    "alert_triangle": (
+        '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 '
+        '0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>'
+        '<line x1="12" y1="9" x2="12" y2="13"/>'
+        '<line x1="12" y1="17" x2="12.01" y2="17"/>'
+    ),
+    "alert_circle": (
+        '<circle cx="12" cy="12" r="10"/>'
+        '<line x1="12" y1="8" x2="12" y2="12"/>'
+        '<line x1="12" y1="16" x2="12.01" y2="16"/>'
+    ),
+    "folder_open": (
+        '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'
+    ),
+}
+
+
+def render_svg_pixmap(
+    name: str,
+    color: str,
+    size: int = 18,
+    stroke_width: float = 2.0,
+) -> QPixmap:
+    """Renderiza um ícone SVG nítido (2x supersampling para High-DPI)."""
+    inner = _ICON_PATHS.get(name, _ICON_PATHS["file_text"])
+    svg_xml = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+        f'fill="none" stroke="{color}" stroke-width="{stroke_width}" '
+        f'stroke-linecap="round" stroke-linejoin="round">{inner}</svg>'
+    )
+    renderer = QSvgRenderer(QByteArray(svg_xml.encode("utf-8")))
+    dpr = 2
+    pixmap = QPixmap(size * dpr, size * dpr)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    renderer.render(painter)
+    painter.end()
+    pixmap.setDevicePixelRatio(float(dpr))
+    return pixmap
+
+
+def svg_icon(name: str, color: str, size: int = 18, stroke_width: float = 2.0) -> QIcon:
+    """Retorna um QIcon vetorial pronto para botões, menus e ações."""
+    return QIcon(render_svg_pixmap(name, color, size=size, stroke_width=stroke_width))
+
+
+def make_app_logo_pixmap(accent_hex: str = "#E11D48", size: int = 32) -> QPixmap:
+    """Cria o emblema moderno do DV-PDF Suite em Vermelho PDF com ícone vetorial branco."""
+    dpr = 2
+    px = size * dpr
+    pixmap = QPixmap(px, px)
+    pixmap.fill(Qt.GlobalColor.transparent)
+
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+    rect = QRectF(0, 0, px, px)
+    radius = px * 0.26
+    path = QPainterPath()
+    path.addRoundedRect(rect, radius, radius)
+    painter.fillPath(path, QColor(accent_hex))
+
+    svg_xml = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+        'fill="none" stroke="#FFFFFF" stroke-width="2.1" '
+        'stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+        '<polyline points="14 2 14 8 20 8"/>'
+        '<line x1="9" y1="15" x2="15" y2="15"/>'
+        "</svg>"
+    )
+    renderer = QSvgRenderer(QByteArray(svg_xml.encode("utf-8")))
+    pad = px * 0.2
+    renderer.render(painter, QRectF(pad, pad, px - 2 * pad, px - 2 * pad))
+    painter.end()
+    pixmap.setDevicePixelRatio(float(dpr))
+    return pixmap

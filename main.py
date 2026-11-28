@@ -1,23 +1,22 @@
-"""
-Projeto: DV-PDF_Suite
-Autor: David Alves
-GitHub: https://github.com/david-alvs
+"""Ponto de entrada do DV-PDF Suite.
+
+Ambiente gerenciado via uv:
+    uv sync
+    uv run python main.py
+    uv run ruff check .
+    uv run pytest
 """
 
-# pyinstaller --onefile -w main.py --name 'DV - PDF Suite' -i 'img/pdf.ico'
-# py -m venv venv | depois para ativar o venv -> venv\Scripts\activate
-# pip freeze > requirements.txt
-# pip install -r requirements.txt --upgrade
-# pip install --upgrade package_name
+from __future__ import annotations
 
 import sys
-from PySide6.QtWidgets import QApplication
-from main_window import MainWindow
+from pathlib import Path
+
+_SRC_DIR = Path(__file__).resolve().parent / "src"
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
+from dv_pdf_suite.app import run  # noqa: E402
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-
-    main_window = MainWindow()
-    main_window.show()
-
-    sys.exit(app.exec())
+    sys.exit(run())
