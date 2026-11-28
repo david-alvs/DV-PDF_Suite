@@ -3,49 +3,67 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from dv_pdf_suite import APP_AUTHOR, APP_GITHUB, APP_NAME, __version__
 from dv_pdf_suite.ui.dialogs.modern_dialog import FramelessDialogBase
-from dv_pdf_suite.ui.icons.svg_icons import make_app_logo_pixmap
+from dv_pdf_suite.ui.dialogs.shortcuts_dialog import ShortcutsDialog
+from dv_pdf_suite.ui.icons.svg_icons import make_app_logo_pixmap, svg_icon
 from dv_pdf_suite.ui.themes.theme_manager import ThemePalette
 
 
 class AboutDialog(FramelessDialogBase):
-    """Exibe informações do projeto, versão, autor e compromisso offline."""
+    """Exibe informações do projeto, versão, autor, motor e atalhos."""
 
     def __init__(self, palette: ThemePalette, parent: QWidget | None = None) -> None:
         super().__init__(title=f"Sobre — {APP_NAME}", palette=palette, parent=parent)
-        self.setFixedWidth(440)
+        self._palette = palette
+        self.setFixedWidth(460)
 
         top = QHBoxLayout()
         top.setSpacing(14)
 
         logo = QLabel()
-        logo.setPixmap(make_app_logo_pixmap(palette.accent, size=48))
+        logo.setPixmap(make_app_logo_pixmap(palette.accent, size=52))
         top.addWidget(logo)
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
+        name_row = QHBoxLayout()
+        name_row.setSpacing(8)
         name = QLabel(
             f"<span style='font-weight:800; color:{palette.text};'>DV-PDF</span> "
             f"<span style='font-weight:400; color:{palette.text_muted};'>Suite</span>"
         )
         name.setTextFormat(Qt.TextFormat.RichText)
-        name.setStyleSheet("font-size: 17px;")
-        ver = QLabel(f"Versão {__version__} · 100% Offline")
+        name.setStyleSheet("font-size: 18px;")
+        name_row.addWidget(name)
+
+        badge = QLabel(f"v{__version__}")
+        badge.setObjectName("VersionBadge")
+        name_row.addWidget(badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+        name_row.addStretch()
+        title_col.addLayout(name_row)
+
+        ver = QLabel("Suíte Desktop Profissional · 100% Offline e Privada")
         ver.setObjectName("MutedLabel")
-        title_col.addWidget(name)
         title_col.addWidget(ver)
         top.addLayout(title_col, stretch=1)
         self.body_layout.addLayout(top)
 
         desc = QLabel(
-            "Suíte desktop moderna, leve e ágil para organizar, visualizar, "
-            "mesclar, extrair e transformar documentos PDF com total privacidade."
+            "Organize, visualize, mescle, divida, comprima, proteja com AES-256, "
+            "aplique marca d'água, numere páginas e converta PDFs e imagens sem "
+            "enviar nenhum arquivo para a nuvem."
         )
         desc.setWordWrap(True)
         self.body_layout.addWidget(desc)
+
+        info_card = QFrame()
+        info_card.setObjectName("OptionCard")
+        info_layout = QVBoxLayout(info_card)
+        info_layout.setContentsMargins(14, 12, 14, 12)
+        info_layout.setSpacing(6)
 
         author = QLabel(
             f"<b>Desenvolvedor:</b> {APP_AUTHOR}<br>"
@@ -54,14 +72,22 @@ class AboutDialog(FramelessDialogBase):
             f"<a href='{APP_GITHUB}' style='color:{palette.accent};'>{APP_GITHUB}</a>"
         )
         author.setOpenExternalLinks(True)
-        self.body_layout.addWidget(author)
+        info_layout.addWidget(author)
 
-        credits = QLabel("Construído com PySide6 (Qt 6 · LGPL-3.0), PyMuPDF (AGPL-3.0) e Pillow.")
+        credits = QLabel("Motor: PySide6 (Qt 6 · LGPL-3.0) · PyMuPDF (AGPL-3.0) · Pillow")
         credits.setObjectName("MutedLabel")
         credits.setWordWrap(True)
-        self.body_layout.addWidget(credits)
+        info_layout.addWidget(credits)
+        self.body_layout.addWidget(info_card)
 
         btn_row = QHBoxLayout()
+        shortcuts_btn = QPushButton("Atalhos (F1)")
+        shortcuts_btn.setObjectName("GhostButton")
+        shortcuts_btn.setIcon(svg_icon("keyboard", palette.text, size=15))
+        shortcuts_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        shortcuts_btn.clicked.connect(self._open_shortcuts)
+        btn_row.addWidget(shortcuts_btn)
+
         btn_row.addStretch()
         close_btn = QPushButton("Fechar")
         close_btn.setObjectName("PrimaryButton")
@@ -69,3 +95,6 @@ class AboutDialog(FramelessDialogBase):
         close_btn.clicked.connect(self.accept)
         btn_row.addWidget(close_btn)
         self.body_layout.addLayout(btn_row)
+
+    def _open_shortcuts(self) -> None:
+        ShortcutsDialog(self._palette, parent=self).exec()

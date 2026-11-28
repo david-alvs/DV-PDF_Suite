@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import sys
 from pathlib import Path
 
@@ -17,9 +19,18 @@ from dv_pdf_suite.ui.themes import ThemeManager
 from dv_pdf_suite.utils import AppSettings, setup_logging
 
 
+def _configure_windows_app_id() -> None:
+    """Define AppUserModelID no Windows para ícone oficial nítido na barra de tarefas."""
+    if sys.platform != "win32":
+        return
+    with contextlib.suppress(Exception):
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DavidAlves.DVPDFSuite.2")
+
+
 def run(argv: list[str] | None = None) -> int:
     """Ponto de entrada principal da interface gráfica."""
     setup_logging()
+    _configure_windows_app_id()
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough

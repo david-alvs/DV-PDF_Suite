@@ -184,7 +184,21 @@ _ICON_PATHS: dict[str, str] = {
     "sparkles": (
         '<path d="M12 3l1.91 5.8L20 10.7l-6.09 1.9L12 18.4l-1.91-5.8L4 10.7l6.09-1.9L12 3z"/>'
     ),
+    "keyboard": (
+        '<rect x="2" y="4" width="20" height="16" rx="2" ry="2"/>'
+        '<path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/>'
+        '<path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/>'
+        '<path d="M7 16h10"/>'
+    ),
 }
+
+_SVG_PIXMAP_CACHE: dict[tuple[str, str, int, float], QPixmap] = {}
+_SVG_PIXMAP_CACHE_MAX = 256
+
+
+def clear_icon_cache() -> None:
+    """Limpa o cache em memória de ícones SVG renderizados."""
+    _SVG_PIXMAP_CACHE.clear()
 
 
 def render_svg_pixmap(
@@ -193,7 +207,12 @@ def render_svg_pixmap(
     size: int = 18,
     stroke_width: float = 2.0,
 ) -> QPixmap:
-    """Renderiza um ícone SVG nítido (2x supersampling para High-DPI)."""
+    """Renderiza um ícone SVG nítido (2x supersampling HiDPI) com cache leve."""
+    cache_key = (name, color, size, stroke_width)
+    cached = _SVG_PIXMAP_CACHE.get(cache_key)
+    if cached is not None and not cached.isNull():
+        return cached
+
     inner = _ICON_PATHS.get(name, _ICON_PATHS["file_text"])
     svg_xml = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
@@ -209,6 +228,10 @@ def render_svg_pixmap(
     renderer.render(painter)
     painter.end()
     pixmap.setDevicePixelRatio(float(dpr))
+
+    if len(_SVG_PIXMAP_CACHE) >= _SVG_PIXMAP_CACHE_MAX:
+        _SVG_PIXMAP_CACHE.pop(next(iter(_SVG_PIXMAP_CACHE)), None)
+    _SVG_PIXMAP_CACHE[cache_key] = pixmap
     return pixmap
 
 

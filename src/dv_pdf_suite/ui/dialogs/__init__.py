@@ -15,6 +15,7 @@ from dv_pdf_suite.ui.dialogs.password_dialog import PasswordDialog
 from dv_pdf_suite.ui.dialogs.preview_dialog import PreviewDialog
 from dv_pdf_suite.ui.dialogs.progress_dialog import ExportProgressDialog
 from dv_pdf_suite.ui.dialogs.protect_dialog import ProtectDialog
+from dv_pdf_suite.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from dv_pdf_suite.ui.dialogs.splash_screen import SplashScreen
 from dv_pdf_suite.ui.dialogs.split_dialog import SplitDialog
 from dv_pdf_suite.ui.dialogs.watermark_dialog import WatermarkDialog
@@ -33,6 +34,7 @@ __all__ = [
     "PasswordDialog",
     "PreviewDialog",
     "ProtectDialog",
+    "ShortcutsDialog",
     "SplashScreen",
     "SplitDialog",
     "WatermarkDialog",

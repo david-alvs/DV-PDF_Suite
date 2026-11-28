@@ -3,7 +3,7 @@
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
 **Última atualização:** 28/11/2026  
-**Fase atual:** **Fases 1, 2, 3 e 4 CONCLUÍDAS!** (Grade de Miniaturas, Preview, Dividir PDF, Exportar Imagens PNG/JPG, Compressão, Proteção AES-256/Desbloqueio, Marca d'Água, Numeração de Páginas & Metadados) → Prontos para **Fase 5 (Polimento, Performance Extreme & Empacotamento `.exe`)**.
+**Fase atual:** **v2.0.0 RELEASE COMPLETA — Fases 1, 2, 3, 4 e 5 CONCLUÍDAS!** (Motor O(N), Pool de Handles, Grade 500+ páginas, High-DPI, Guia de Atalhos `F1`, Build Windows `.exe` `onefile` & `onedir` validado) → Prontos para **Fase 6 (v2.1+ — Busca de Texto, Assinatura Visual, Recorte & OCR)**.
 
 ---
 
@@ -71,6 +71,25 @@
   - `ModernColorPickerDialog` (`src/dv_pdf_suite/ui/dialogs/color_picker_dialog.py`) substituindo o `QColorDialog` nativo antigo + indicador circular corrigido nos `QRadioButton`.
 - [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **41 testes passando** (incluindo `tests/test_phase4_tools.py`).
 
+### Fase 5 — Polimento, Performance Extreme & Empacotamento Windows (`.exe`) — v2.0.0
+- [x] **Performance Extreme no Motor PDF (`src/dv_pdf_suite/core/pdf_engine.py`, `core/pdf_tools.py`):**
+  - **Pool LRU thread-safe de handles PyMuPDF (`_PdfHandlePool`)** por `(thread_id, path)` com validação automática de `mtime_ns`/`size` e liberação garantida via `PdfEngine.release_cached_handles(...)` antes de gravações atômicas (RN-003) e no encerramento/remoção de documentos (RN-014).
+  - **Inserção contígua em blocos `O(N)` (`PdfEngine.append_workspace_pages_batch`)** substituindo inserções página a página `O(N²)` em `export_pages`, `split_pdf` e `_build_workspace_doc` (com fallback automático página-a-página resiliente para PDFs malformados) — reduzindo a exportação de 520 páginas de **~37s para < 0,5s**!
+- [x] **Grade Virtualizada, Cache LRU & High-DPI (`workers/thumbnail_worker.py`, `ui/widgets/thumbnail_grid.py`, `ui/icons/svg_icons.py`, `app.py`, `ui/dialogs/splash_screen.py`):**
+  - `ThumbnailManager` com `_pixmap_cache` em `OrderedDict` LRU verdadeiro, prioridade crescente (LIFO efetivo para páginas visíveis após rolagem rápida) e bucket quantizado até `640px` para telas 4K / High-DPI 150%–200%.
+  - Índice reverso **O(1)** (`_key_to_rows`) em `ThumbnailListModel._on_thumbnail_ready` para 500–2000+ páginas.
+  - Hover incremental por retângulo (`_update_hover_state`) repintando apenas os cartões afetados + ghost de drag-and-drop consciente de `devicePixelRatioF()`.
+  - Cache em memória de ícones SVG (`render_svg_pixmap`), `AppUserModelID` no Windows (`DavidAlves.DVPDFSuite.2`) para ícone oficial na barra de tarefas e `SplashScreen` otimizado (~550ms).
+- [x] **Atalhos Globais, Acessibilidade & Tela Sobre (`ui/main_window.py`, `ui/dialogs/shortcuts_dialog.py`, `ui/dialogs/about_dialog.py`):**
+  - Novos atalhos: `Ctrl+Shift+R` (`-90°`), `Ctrl+I` (inverter seleção), `Ctrl+B` (painel lateral, com correção de `isHidden()`), `Ctrl++`/`Ctrl+=`/`Ctrl+-`/`Ctrl+0` (zoom), `Enter` (preview) e **`F1`** abrindo o novo **`ShortcutsDialog`** frameless moderno.
+  - `AboutDialog` atualizado para **v2.0.0** com botão direto `Atalhos (F1)` + `setAccessibleName(...)` nos botões de ícone.
+- [x] **Testes E2E de Stress (`tests/test_phase5_performance_and_polish.py`):**
+  - Stress completo com **PDF real de 520 páginas** validando tempo de carga, pool de handles, limite de RAM do LRU, sobrescrita atômica no Windows, exportação + divisão em blocos, inicialização da `MainWindow` `< 1,5s` e rolagem virtualizada.
+  - **45 testes passando** em ~23s + `uv run ruff check .` e `uv run ruff format --check .` limpos.
+- [x] **Empacotamento Standalone Windows (`.exe`) (`packaging/dv_pdf_suite.spec`, `packaging/build_windows.py`, `packaging/version_info.txt`, `.gitignore`):**
+  - Build reproduzível em modo **`onefile`** (`dist/DV-PDF_Suite.exe`, **92,8 MB**, portátil único) e modo **`onedir`** (`dist/DV-PDF_Suite/DV-PDF_Suite.exe`, abertura rápida), com exclusão de módulos Qt não utilizados, ícone oficial `img/pdf.ico` e metadados nativos Windows (`2.0.0.0`).
+  - Ambos os executáveis compilados e validados abrindo a janela real `DV-PDF Suite` sem erros.
+
 ---
 
 ## 2. Decisões Arquiteturais e de Produto Registradas
@@ -87,17 +106,16 @@
 
 ---
 
-## 3. Próximo Passo Exato (Fase 5 e Fase 6)
+## 3. Próximo Passo Exato (Fase 6 — v2.1+)
 
 Ao retomar o trabalho (neste ou em um novo chat), seguir para a próxima entrega:
 
-1. **Fase 5 — Polimento, Performance Extreme & Empacotamento Windows (`.exe`):**
-   - Testes E2E/stress com PDFs grandes (500+ páginas) validando rolagem, cache LRU e tempo de inicialização (< 1,5s);
-   - Revisão de atalhos globais, acessibilidade e High-DPI (125%, 150%, 200%);
-   - Configuração e build do executável standalone Windows (`.exe`) via `PyInstaller` com ícone oficial `img/pdf.ico`.
-2. **Fase 6 — Recursos Avançados (v2.1+):**
-   - Busca de texto dentro dos documentos carregados com salto direto para a página;
-   - Assinatura visual, recorte de margens (*Crop*) e OCR local opcional.
+1. **Fase 6 — Recursos Avançados (v2.1+):**
+   - Busca de texto dentro dos documentos carregados com destaque e salto direto para a página (RF-10.1);
+   - Assinatura visual (PNG transparente / desenho livre) e carimbos rápidos (RF-10.2);
+   - Recorte visual de margens (*Crop*) e comparação visual lado a lado (RF-10.4);
+   - OCR local opcional (integração com Tesseract) para PDFs escaneados (RF-10.3).
+2. **Opcional (Distribuição):** Criar instalador Windows (Inno Setup / MSIX) a partir do build `onedir` (`dist/DV-PDF_Suite/`) para associação automática de arquivos `.pdf` ("Abrir com DV-PDF Suite").
 
 ---
 

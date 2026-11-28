@@ -75,6 +75,7 @@ from dv_pdf_suite.ui.dialogs import (
     PasswordDialog,
     PreviewDialog,
     ProtectDialog,
+    ShortcutsDialog,
     SplitDialog,
     WatermarkDialog,
 )
@@ -292,7 +293,8 @@ class MainWindow(QMainWindow):
         self._sidebar_btn.setObjectName("IconButton")
         self._sidebar_btn.setFixedSize(34, 34)
         self._sidebar_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._sidebar_btn.setToolTip("Mostrar ou ocultar painel de arquivos")
+        self._sidebar_btn.setAccessibleName("Alternar painel de arquivos")
+        self._sidebar_btn.setToolTip("Mostrar ou ocultar painel de arquivos (Ctrl+B)")
         self._sidebar_btn.clicked.connect(self._toggle_sidebar)
         layout.addWidget(self._sidebar_btn)
 
@@ -330,6 +332,7 @@ class MainWindow(QMainWindow):
         self._undo_btn.setObjectName("IconButton")
         self._undo_btn.setFixedSize(34, 34)
         self._undo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._undo_btn.setAccessibleName("Desfazer")
         self._undo_btn.setToolTip("Desfazer última ação (Ctrl+Z)")
         self._undo_btn.clicked.connect(self.undo)
         layout.addWidget(self._undo_btn)
@@ -338,6 +341,7 @@ class MainWindow(QMainWindow):
         self._redo_btn.setObjectName("IconButton")
         self._redo_btn.setFixedSize(34, 34)
         self._redo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._redo_btn.setAccessibleName("Refazer")
         self._redo_btn.setToolTip("Refazer (Ctrl+Y)")
         self._redo_btn.clicked.connect(self.redo)
         layout.addWidget(self._redo_btn)
@@ -394,7 +398,8 @@ class MainWindow(QMainWindow):
         self._about_btn.setObjectName("IconButton")
         self._about_btn.setFixedSize(34, 34)
         self._about_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._about_btn.setToolTip("Sobre o DV-PDF Suite")
+        self._about_btn.setAccessibleName("Sobre e atalhos")
+        self._about_btn.setToolTip("Sobre o DV-PDF Suite e atalhos (F1)")
         self._about_btn.clicked.connect(self._open_about)
         layout.addWidget(self._about_btn)
 
@@ -402,6 +407,7 @@ class MainWindow(QMainWindow):
         self._theme_btn.setObjectName("IconButton")
         self._theme_btn.setFixedSize(34, 34)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._theme_btn.setAccessibleName("Alternar tema")
         self._theme_btn.setToolTip("Alternar entre Tema Claro e Tema Escuro")
         self._theme_btn.clicked.connect(self._toggle_theme)
         layout.addWidget(self._theme_btn)
@@ -422,6 +428,7 @@ class MainWindow(QMainWindow):
         self._min_btn = QPushButton()
         self._min_btn.setObjectName("WindowControlBtn")
         self._min_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._min_btn.setAccessibleName("Minimizar janela")
         self._min_btn.setToolTip("Minimizar")
         self._min_btn.clicked.connect(self.showMinimized)
         layout.addWidget(self._min_btn)
@@ -429,6 +436,7 @@ class MainWindow(QMainWindow):
         self._max_btn = QPushButton()
         self._max_btn.setObjectName("WindowControlBtn")
         self._max_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._max_btn.setAccessibleName("Maximizar ou restaurar janela")
         self._max_btn.setToolTip("Maximizar / Restaurar")
         self._max_btn.clicked.connect(self.toggle_maximize_restore)
         layout.addWidget(self._max_btn)
@@ -436,6 +444,7 @@ class MainWindow(QMainWindow):
         self._close_btn = QPushButton()
         self._close_btn.setObjectName("WindowCloseBtn")
         self._close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._close_btn.setAccessibleName("Fechar aplicação")
         self._close_btn.setToolTip("Fechar")
         self._close_btn.clicked.connect(self.close)
         layout.addWidget(self._close_btn)
@@ -548,9 +557,17 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence.StandardKey.Redo, self, activated=self.redo)
         QShortcut(QKeySequence("Ctrl+Shift+Z"), self, activated=self.redo)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self._rotate_selected(90))
+        QShortcut(QKeySequence("Ctrl+Shift+R"), self, activated=lambda: self._rotate_selected(-90))
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self._duplicate_selected)
         QShortcut(QKeySequence(Qt.Key.Key_Delete), self, activated=self._delete_selected)
         QShortcut(QKeySequence.StandardKey.SelectAll, self, activated=self._select_all)
+        QShortcut(QKeySequence("Ctrl+I"), self, activated=self._invert_selection)
+        QShortcut(QKeySequence("Ctrl+B"), self, activated=self._toggle_sidebar)
+        QShortcut(QKeySequence("Ctrl++"), self, activated=lambda: self._nudge_zoom(18))
+        QShortcut(QKeySequence("Ctrl+="), self, activated=lambda: self._nudge_zoom(18))
+        QShortcut(QKeySequence("Ctrl+-"), self, activated=lambda: self._nudge_zoom(-18))
+        QShortcut(QKeySequence("Ctrl+0"), self, activated=self._reset_zoom)
+        QShortcut(QKeySequence(Qt.Key.Key_F1), self, activated=self._open_shortcuts)
 
     def _apply_theme(self, palette: ThemePalette) -> None:
         self._logo_lbl.setPixmap(make_app_logo_pixmap(palette.accent, size=30))
@@ -907,8 +924,11 @@ class MainWindow(QMainWindow):
             self._show_status(f"{removed} página(s) removida(s) · Ctrl+Z para desfazer.")
 
     def _remove_document(self, doc_id: str) -> None:
+        doc = self._workspace.get_document(doc_id)
         removed = self._workspace.remove_document_pages(doc_id)
         if removed:
+            if doc is not None:
+                PdfEngine.release_cached_handles(doc.path)
             self._sync_ui()
             self._show_status(f"{removed} página(s) do arquivo removida(s).")
 
@@ -1664,7 +1684,7 @@ class MainWindow(QMainWindow):
 
     # --- UI Auxiliares ---
     def _toggle_sidebar(self) -> None:
-        visible = not self._sidebar.isVisible()
+        visible = self._sidebar.isHidden()
         self._sidebar.setVisible(visible)
         self._settings.sidebar_visible = visible
 
@@ -1684,8 +1704,14 @@ class MainWindow(QMainWindow):
         )
         self._zoom_slider.setValue(clamped)
 
+    def _reset_zoom(self) -> None:
+        self._zoom_slider.setValue(170)
+
     def _open_about(self) -> None:
         AboutDialog(self._theme.palette, parent=self).exec()
+
+    def _open_shortcuts(self) -> None:
+        ShortcutsDialog(self._theme.palette, parent=self).exec()
 
     # --- Drag & Drop na Janela Principal ---
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
