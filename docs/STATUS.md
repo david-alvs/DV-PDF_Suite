@@ -79,6 +79,7 @@
   - Foco absoluto em interface limpa, moderna e muito fácil para o usuário final.
 - **Leveza:** `PySide6-Essentials` (evita ~165 MB do WebEngine), `QListView` virtualizado (pinta apenas os cards visíveis na tela), cache LRU limitado a 180 MB.
 - **PyMuPDF 2.2:** Usar sempre `import pymupdf` (nunca `import fitz`).
+- **Licença Oficial:** **GNU AGPL v3.0** (`LICENSE` na raiz + `pyproject.toml` + `README.md` + `AboutDialog`), 100% compatível com `PyMuPDF` (AGPL-3.0) e `PySide6` (LGPL-3.0).
 
 ---
 

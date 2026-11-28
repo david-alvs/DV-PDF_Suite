@@ -9,6 +9,7 @@
 [![PyMuPDF](https://img.shields.io/badge/Motor-PyMuPDF%202.2-E11D48?style=for-the-badge)](https://pymupdf.readthedocs.io/)
 [![uv](https://img.shields.io/badge/Package%20Manager-uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](https://docs.astral.sh/uv/)
 [![Offline](https://img.shields.io/badge/Privacidade-100%25%20Offline-10B981?style=for-the-badge)](#privacidade-e-segurança)
+[![License: AGPL v3](https://img.shields.io/badge/Licen%C3%A7a-GNU%20AGPL%20v3.0-E11D48?style=for-the-badge)](LICENSE)
 [![Tests](https://img.shields.io/badge/Testes-41%20Passando-E11D48?style=for-the-badge&logo=pytest&logoColor=white)](#desenvolvimento-e-qualidade)
 
 </div>
@@ -147,7 +148,9 @@ DV-PDF_Suite/
 
 ## Licença
 
-> **Nota sobre licenciamento:** Este repositório utiliza `PyMuPDF` (distribuído sob licença **GNU AGPL v3.0**) e `PySide6` (**GNU LGPL v3.0**). A definição formal do arquivo `LICENSE` do projeto está em avaliação pelo autor — para distribuição pública open-source utilizando `PyMuPDF`, recomenda-se a licença **GNU AGPL v3.0**.
+Este projeto é distribuído sob a licença **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)** — garantindo conformidade total com o motor `PyMuPDF` (AGPL-3.0) e a interface `PySide6` (LGPL-3.0), mantendo o software livre, transparente e 100% open-source.
+
+Consulte o arquivo [LICENSE](LICENSE) para os termos completos.
 
 ---
 

@@ -3,6 +3,7 @@ name = "dv-pdf-suite"
 version = "2.0.0-alpha.0"
 description = "Suíte desktop moderna, leve e ágil para visualização, organização, edição e manipulação avançada de PDFs."
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.12,<3.14"
 authors = [
     { name = "David Alves" }

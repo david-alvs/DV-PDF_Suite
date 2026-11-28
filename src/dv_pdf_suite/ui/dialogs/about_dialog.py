@@ -49,11 +49,17 @@ class AboutDialog(FramelessDialogBase):
 
         author = QLabel(
             f"<b>Desenvolvedor:</b> {APP_AUTHOR}<br>"
+            f"<b>Licença:</b> GNU AGPL v3.0 (Open-Source)<br>"
             f"<b>GitHub:</b> "
             f"<a href='{APP_GITHUB}' style='color:{palette.accent};'>{APP_GITHUB}</a>"
         )
         author.setOpenExternalLinks(True)
         self.body_layout.addWidget(author)
+
+        credits = QLabel("Construído com PySide6 (Qt 6 · LGPL-3.0), PyMuPDF (AGPL-3.0) e Pillow.")
+        credits.setObjectName("MutedLabel")
+        credits.setWordWrap(True)
+        self.body_layout.addWidget(credits)
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
