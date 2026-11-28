@@ -7,6 +7,7 @@ execução em threads de background.
 from __future__ import annotations
 
 import io
+import logging
 import os
 import tempfile
 from collections.abc import Callable
@@ -26,6 +27,8 @@ from dv_pdf_suite.core.exceptions import (
     UnsupportedFileError,
 )
 from dv_pdf_suite.models.document import PageItem, PageSourceType, SourceDocument
+
+_log = logging.getLogger("dv_pdf_suite.pdf_engine")
 
 SUPPORTED_PDF_EXTENSIONS: frozenset[str] = frozenset({".pdf"})
 SUPPORTED_IMAGE_EXTENSIONS: frozenset[str] = frozenset(
@@ -160,21 +163,28 @@ class PdfEngine:
         return RenderedImage(width=width, height=height, bytes_per_line=width * 3, data=data)
 
     @staticmethod
+    def _normalize_image(raw: Image.Image, extra_rotation: int) -> Image.Image:
+        """Normaliza qualquer modo de imagem (RGBA, CMYK, P, L, 1, 16-bit, EXIF) para RGB seguro."""
+        img = ImageOps.exif_transpose(raw)
+        if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+            bg = Image.new("RGB", img.size, (255, 255, 255))
+            rgba = img.convert("RGBA")
+            bg.paste(rgba, mask=rgba.split()[3])
+            img = bg
+        elif img.mode.startswith("I;16"):
+            img = img.point(lambda v: v * (1 / 256)).convert("RGB")
+        else:
+            img = img.convert("RGB")
+
+        if extra_rotation:
+            # PIL gira no sentido anti-horário; negativo aplica sentido horário igual ao PDF
+            img = img.rotate(-extra_rotation, expand=True)
+        return img
+
+    @staticmethod
     def _render_image(path: Path, extra_rotation: int, max_side_px: int) -> RenderedImage:
         with Image.open(path) as raw:
-            img = ImageOps.exif_transpose(raw)
-            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-                bg = Image.new("RGB", img.size, (255, 255, 255))
-                rgba = img.convert("RGBA")
-                bg.paste(rgba, mask=rgba.split()[3])
-                img = bg
-            else:
-                img = img.convert("RGB")
-
-            if extra_rotation:
-                # PIL gira no sentido anti-horário; negativo aplica sentido horário igual ao PDF
-                img = img.rotate(-extra_rotation, expand=True)
-
+            img = PdfEngine._normalize_image(raw, extra_rotation)
             img.thumbnail((max_side_px, max_side_px), Image.Resampling.LANCZOS)
             width, height = img.size
             return RenderedImage(
@@ -275,27 +285,43 @@ class PdfEngine:
                     last_source_id = src_doc.id
 
                 if page_item.source_type == PageSourceType.PDF:
+                    if not src_doc.path.exists():
+                        raise PdfError(
+                            f"O arquivo original '{src_doc.name}' não foi encontrado no disco "
+                            "(pode ter sido movido ou excluído)."
+                        )
                     src_pdf = opened_pdfs.get(src_doc.id)
                     if src_pdf is None:
-                        src_pdf = pymupdf.open(src_doc.path)
+                        try:
+                            src_pdf = pymupdf.open(src_doc.path)
+                        except Exception as exc:
+                            raise CorruptedPdfError(
+                                f"Erro ao reabrir '{src_doc.name}': {exc}"
+                            ) from exc
                         if (
                             src_pdf.needs_pass
                             and src_doc.password is not None
                             and not src_pdf.authenticate(src_doc.password)
                         ):
+                            src_pdf.close()
                             raise InvalidPasswordError(f"Falha ao autenticar '{src_doc.name}'.")
                         opened_pdfs[src_doc.id] = src_pdf
 
-                    out_doc.insert_pdf(
-                        src_pdf,
-                        from_page=page_item.source_page_index,
-                        to_page=page_item.source_page_index,
+                    PdfEngine._insert_pdf_page_resilient(
+                        out_doc=out_doc,
+                        src_pdf=src_pdf,
+                        page_index=page_item.source_page_index,
+                        source_name=src_doc.name,
                     )
                     if page_item.rotation:
                         inserted_page = out_doc[-1]
                         new_rot = (inserted_page.rotation + page_item.rotation) % 360
                         inserted_page.set_rotation(new_rot)
                 elif page_item.source_type == PageSourceType.IMAGE:
+                    if not src_doc.path.exists():
+                        raise PdfError(
+                            f"A imagem original '{src_doc.name}' não foi encontrada no disco."
+                        )
                     PdfEngine._append_image_page(out_doc, src_doc.path, page_item.rotation)
 
             if opts.create_bookmarks and len(toc_entries) > 1:
@@ -342,25 +368,65 @@ class PdfEngine:
                     src_pdf.close()
 
     @staticmethod
+    def _insert_pdf_page_resilient(
+        out_doc: pymupdf.Document,
+        src_pdf: pymupdf.Document,
+        page_index: int,
+        source_name: str,
+    ) -> None:
+        """Insere página PDF preservando tudo, com fallbacks seguros para PDFs problemáticos."""
+        # Tentativa 1: inserção completa (vetorial + links + anotações + formulários)
+        try:
+            out_doc.insert_pdf(src_pdf, from_page=page_index, to_page=page_index)
+            return
+        except Exception as first_exc:
+            _log.warning(
+                "Inserção completa falhou na página %d de '%s' (%s); tentando modo seguro.",
+                page_index + 1,
+                source_name,
+                first_exc,
+            )
+
+        # Tentativa 2: ignora links/anotações/widgets malformados mantendo texto e vetores
+        try:
+            out_doc.insert_pdf(
+                src_pdf,
+                from_page=page_index,
+                to_page=page_index,
+                links=False,
+                annots=False,
+                widgets=False,
+            )
+            return
+        except Exception as second_exc:
+            _log.warning(
+                "Fallback sem anotações falhou na página %d de '%s' (%s); "
+                "tentando reconstrução limpa em memória.",
+                page_index + 1,
+                source_name,
+                second_exc,
+            )
+
+        # Tentativa 3: reconstrói a página via show_pdf_page (isola streams corrompidos)
+        try:
+            src_page = src_pdf.load_page(page_index)
+            rect = src_page.rect
+            new_page = out_doc.new_page(width=rect.width, height=rect.height)
+            new_page.show_pdf_page(new_page.rect, src_pdf, page_index)
+        except Exception as final_exc:
+            raise CorruptedPdfError(
+                f"Falha ao processar a página {page_index + 1} de '{source_name}': {final_exc}"
+            ) from final_exc
+
+    @staticmethod
     def _append_image_page(
         out_doc: pymupdf.Document, image_path: Path, extra_rotation: int
     ) -> None:
         """Insere uma imagem como página PDF respeitando orientação EXIF e rotação do usuário."""
         with Image.open(image_path) as raw:
-            img = ImageOps.exif_transpose(raw)
-            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-                bg = Image.new("RGB", img.size, (255, 255, 255))
-                rgba = img.convert("RGBA")
-                bg.paste(rgba, mask=rgba.split()[3])
-                img = bg
-            else:
-                img = img.convert("RGB")
+            dpi_x, dpi_y = raw.info.get("dpi", (150, 150))
+            img = PdfEngine._normalize_image(raw, extra_rotation)
 
-            if extra_rotation:
-                img = img.rotate(-extra_rotation, expand=True)
-
-            # Converte dimensão mantendo proporção confortável em pontos (150 DPI padrão -> A4)
-            dpi_x, dpi_y = img.info.get("dpi", (150, 150))
             dpi_x = dpi_x if dpi_x and dpi_x >= 36 else 150
             dpi_y = dpi_y if dpi_y and dpi_y >= 36 else 150
             width_pt = img.width * 72.0 / float(dpi_x)
