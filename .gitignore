@@ -1,0 +1,40 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+ENV/
+env/
+.python-version.local
+
+# Build / Packaging
+build/
+dist/
+*.egg-info/
+*.spec
+.eggs/
+
+# Testing / Linting / Typecheck
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs (exceto .vscode compartilhado)
+.idea/
+*.iml
+.vscode/*.local.json
+
+# Logs / Temporários
+*.log
+*.tmp
+temp/
+tmp/
