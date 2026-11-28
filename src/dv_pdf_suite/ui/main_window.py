@@ -13,7 +13,6 @@ from PySide6.QtGui import (
     QDragEnterEvent,
     QDragLeaveEvent,
     QDropEvent,
-    QIcon,
     QKeySequence,
     QMouseEvent,
     QResizeEvent,
@@ -51,7 +50,11 @@ from dv_pdf_suite.ui.dialogs import (
     PasswordDialog,
     PreviewDialog,
 )
-from dv_pdf_suite.ui.icons.svg_icons import make_app_logo_pixmap, svg_icon
+from dv_pdf_suite.ui.icons.svg_icons import (
+    make_app_logo_pixmap,
+    make_app_window_icon,
+    svg_icon,
+)
 from dv_pdf_suite.ui.themes.theme_manager import ThemeManager, ThemePalette
 from dv_pdf_suite.ui.widgets import (
     EmptyStateWidget,
@@ -138,7 +141,7 @@ class MainWindow(QMainWindow):
             | Qt.WindowType.WindowMinimizeButtonHint
             | Qt.WindowType.WindowMaximizeButtonHint
         )
-        self.setWindowIcon(QIcon(make_app_logo_pixmap(self._theme.palette.accent, size=48)))
+        self.setWindowIcon(make_app_window_icon(self._theme.palette.accent))
         self.setMinimumSize(900, 560)
         self.resize(1220, 760)
         self.setAcceptDrops(True)
@@ -249,14 +252,15 @@ class MainWindow(QMainWindow):
         self._sidebar_btn.clicked.connect(self._toggle_sidebar)
         layout.addWidget(self._sidebar_btn)
 
-        # Marca
+        # Marca (Estilo D: DV-PDF negrito + Suite leve + badge v2.0)
         self._logo_lbl = QLabel()
         self._logo_lbl.setFixedSize(30, 30)
         layout.addWidget(self._logo_lbl)
 
-        brand = QLabel(APP_NAME)
-        brand.setObjectName("BrandTitle")
-        layout.addWidget(brand)
+        self._brand_lbl = QLabel()
+        self._brand_lbl.setObjectName("BrandTitle")
+        self._brand_lbl.setTextFormat(Qt.TextFormat.RichText)
+        layout.addWidget(self._brand_lbl)
 
         ver_badge = QLabel("v2.0")
         ver_badge.setObjectName("VersionBadge")
@@ -443,6 +447,10 @@ class MainWindow(QMainWindow):
 
     def _apply_theme(self, palette: ThemePalette) -> None:
         self._logo_lbl.setPixmap(make_app_logo_pixmap(palette.accent, size=30))
+        self._brand_lbl.setText(
+            f"<span style='font-weight:800; color:{palette.text};'>DV-PDF</span> "
+            f"<span style='font-weight:400; color:{palette.text_muted};'>Suite</span>"
+        )
         self._sidebar_btn.setIcon(svg_icon("sidebar", palette.text, size=17))
         self._add_btn.setIcon(svg_icon("plus", "#FFFFFF", size=15, stroke_width=2.4))
         self._undo_btn.setIcon(svg_icon("undo", palette.text, size=15))

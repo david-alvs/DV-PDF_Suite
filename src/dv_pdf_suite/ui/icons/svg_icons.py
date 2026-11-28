@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtCore import QByteArray, QPointF, QRectF, Qt
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPixmap,
+)
 from PySide6.QtSvg import QSvgRenderer
 
 _ICON_PATHS: dict[str, str] = {
@@ -152,34 +160,72 @@ def svg_icon(name: str, color: str, size: int = 18, stroke_width: float = 2.0) -
     return QIcon(render_svg_pixmap(name, color, size=size, stroke_width=stroke_width))
 
 
-def make_app_logo_pixmap(accent_hex: str = "#E11D48", size: int = 32) -> QPixmap:
-    """Cria o emblema moderno do DV-PDF Suite em Vermelho PDF com ícone vetorial branco."""
-    dpr = 2
+def make_app_logo_pixmap(accent_hex: str = "#E11D48", size: int = 32, dpr: int = 2) -> QPixmap:
+    """Desenha o 'Emblema DV Rubi Limpo' (folha dobrada + gradiente rubi + monograma DV)."""
     px = size * dpr
     pixmap = QPixmap(px, px)
     pixmap.fill(Qt.GlobalColor.transparent)
 
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
 
-    rect = QRectF(0, 0, px, px)
-    radius = px * 0.26
-    path = QPainterPath()
-    path.addRoundedRect(rect, radius, radius)
-    painter.fillPath(path, QColor(accent_hex))
+    # Normaliza o sistema de coordenadas para 64x64 (mesma geometria da vitrine aprovada)
+    scale = px / 64.0
+    painter.scale(scale, scale)
 
-    svg_xml = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-        'fill="none" stroke="#FFFFFF" stroke-width="2.1" '
-        'stroke-linecap="round" stroke-linejoin="round">'
-        '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
-        '<polyline points="14 2 14 8 20 8"/>'
-        '<line x1="9" y1="15" x2="15" y2="15"/>'
-        "</svg>"
-    )
-    renderer = QSvgRenderer(QByteArray(svg_xml.encode("utf-8")))
-    pad = px * 0.2
-    renderer.render(painter, QRectF(pad, pad, px - 2 * pad, px - 2 * pad))
+    # Corpo em folha arredondada com canto superior direito chanfrado/dobrado
+    r = 15.0
+    body = QPainterPath()
+    body.moveTo(3.0 + r, 3.0)
+    body.lineTo(44.0, 3.0)
+    body.lineTo(61.0, 20.0)
+    body.lineTo(61.0, 61.0 - r)
+    body.arcTo(QRectF(61.0 - 2 * r, 61.0 - 2 * r, 2 * r, 2 * r), 0.0, -90.0)
+    body.lineTo(3.0 + r, 61.0)
+    body.arcTo(QRectF(3.0, 61.0 - 2 * r, 2 * r, 2 * r), -90.0, -90.0)
+    body.lineTo(3.0, 3.0 + r)
+    body.arcTo(QRectF(3.0, 3.0, 2 * r, 2 * r), 180.0, -90.0)
+    body.closeSubpath()
+
+    grad = QLinearGradient(QPointF(3.0, 3.0), QPointF(61.0, 61.0))
+    grad.setColorAt(0.0, QColor("#F43F5E"))
+    grad.setColorAt(0.50, QColor(accent_hex))
+    grad.setColorAt(1.0, QColor("#881337"))
+    painter.fillPath(body, grad)
+
+    # Canto dobrado translúcido elegante no topo direito
+    fold = QPainterPath()
+    fold.moveTo(44.0, 3.0)
+    fold.lineTo(44.0, 14.0)
+    fold.arcTo(QRectF(44.0, 8.0, 12.0, 12.0), 180.0, 90.0)
+    fold.lineTo(61.0, 20.0)
+    fold.closeSubpath()
+    painter.fillPath(fold, QColor(255, 255, 255, 86))
+
+    # Monograma "DV" em alto contraste branco
+    font = QFont("Segoe UI")
+    font.setPixelSize(25)
+    font.setWeight(QFont.Weight.Black)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -0.6)
+    painter.setFont(font)
+    painter.setPen(QColor("#FFFFFF"))
+    painter.drawText(QRectF(3.0, 15.5, 56.0, 31.0), Qt.AlignmentFlag.AlignCenter, "DV")
+
+    # Barra de acento inferior suave
+    bar = QPainterPath()
+    bar.addRoundedRect(QRectF(19.0, 47.0, 24.0, 3.2), 1.6, 1.6)
+    painter.fillPath(bar, QColor(255, 255, 255, 145))
+
     painter.end()
     pixmap.setDevicePixelRatio(float(dpr))
     return pixmap
+
+
+def make_app_window_icon(accent_hex: str = "#E11D48") -> QIcon:
+    """Cria QIcon multi-resolução para nitidez impecável na barra de tarefas do Windows."""
+    icon = QIcon()
+    for sz in (16, 24, 32, 48, 64, 128, 256):
+        icon.addPixmap(make_app_logo_pixmap(accent_hex=accent_hex, size=sz, dpr=1))
+    return icon
