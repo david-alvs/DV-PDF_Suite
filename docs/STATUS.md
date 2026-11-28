@@ -3,7 +3,7 @@
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
 **Última atualização:** 28/11/2026  
-**Fase atual:** **Fase 1 + Fase 2 (MVP Poderoso com Grade de Miniaturas e Preview) — CONCLUÍDAS!** → Prontos para **Fase 3 (Dividir PDF & Exportar para Imagens)** ou **Fase 4 (Compressão, Senha, Marca d'Água, Numeração & Metadados)**.
+**Fase atual:** **Fases 1, 2 e 3 (Grade de Miniaturas, Preview, Dividir PDF e Exportar Páginas como Imagens PNG/JPG) — CONCLUÍDAS!** → Prontos para **Fase 4 (Compressão, Senha AES-256, Marca d'Água, Numeração & Metadados)**.
 
 ---
 
@@ -37,7 +37,22 @@
   - **Moldura própria moderna (Frameless)** na `MainWindow` com controles nativos integrados (Minimizar/Maximizar/Fechar), arrasto com Aero Snap do Windows, redimensionamento pelas bordas e **zero caixas/barras nativas antigas do Windows**.
   - **Tela de abertura moderna (`SplashScreen`)** com logo Vermelho PDF, passos de carregamento e fade-out suave.
   - **Notificação Toast flutuante (`ToastNotification`)** ao salvar PDFs (com botão inline `Abrir pasta`) e diálogos frameless modernos (`ModernAlertDialog`, `ModernTextInputDialog`, `PreviewDialog`, `PasswordDialog`, `ExportProgressDialog`, `AboutDialog`).
-- [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **25 testes passando** (core, workspace, cache LRU, `pytest-qt` GUI e suíte de resiliência/stress de produção cobrindo PDFs restritos, AES-256/RC4, AcroForm duplicados, truncados, imagens CMYK/RGBA/EXIF, fallback em 3 níveis e 200+ páginas).
+- [x] **Qualidade Validada (Fase 2):** `uv run ruff check .` sem erros e `uv run pytest` com 25 testes passando.
+
+### Fase 3 — Dividir PDF & Exportar Páginas como Imagens (PNG/JPG)
+- [x] **Motor PDF Expandido (`src/dv_pdf_suite/core/pdf_engine.py`, `models/workspace.py`):**
+  - `parse_split_ranges(...)` e `PdfEngine.plan_split_groups(...)` para planejamento determinístico de partes.
+  - `PdfEngine.split_pdf(...)` (RF-03.3) com 4 modos: **Por intervalos personalizados** (`1-3, 4-7, 8-10`), **A cada N páginas**, **Uma página por arquivo** e **Por tamanho máximo aproximado (MB)** — com gravação atômica (`.tmp` + `os.replace`), liberação segura de handles, preservação de rotações/imagens/páginas em branco, progresso real e limpeza completa de parciais em cancelamento.
+  - `PdfEngine.export_as_images(...)` (RF-06.2) para exportação em **PNG** (sem perda) ou **JPEG** (qualidade configurável 10–100%), seleção de DPI (`72`, `150`, `300`), respeito a rotações, páginas em branco, imagens e PDFs protegidos por senha, com gravação atômica e cancelamento limpo.
+  - Sanitização segura de prefixos de arquivo para Windows/POSIX (`PdfEngine.sanitize_filename_prefix`).
+- [x] **Workers Assíncronos (`src/dv_pdf_suite/workers/split_worker.py`, `image_export_worker.py`):**
+  - `SplitWorker` e `ExportImagesWorker` em `QThread` dedicada com sinais `progress`, `succeeded`, `cancelled` e `failed` (zero freeze na UI).
+- [x] **Diálogos Frameless Modernos & Integração UI:**
+  - Novos tokens QSS no `ThemeManager` para formulários (`QComboBox`, `QSpinBox`, `QDoubleSpinBox`, `QRadioButton`, `QCheckBox`, `OptionCard`, `PreviewBanner`) em Tema Claro e Escuro + ícones SVG `scissors`, `image` e `layers`.
+  - `SplitDialog` (`src/dv_pdf_suite/ui/dialogs/split_dialog.py`) com os 4 modos de divisão, seletor de pasta/prefixo e **prévia dinâmica ao vivo** (validação instantânea de intervalos).
+  - `ExportImagesDialog` (`src/dv_pdf_suite/ui/dialogs/export_images_dialog.py`) com escopo (Todas vs. Selecionadas), formato PNG/JPEG, slider de qualidade JPEG dinâmico, DPI (`72/150/300`) e prévia ao vivo.
+  - Integração completa na `MainWindow` (botões `Dividir` e `Imagens` na barra superior, atalhos `Ctrl+Shift+S` e `Ctrl+E`), `SelectionActionBar` (`Para Imagens`) e menu de contexto da grade, finalizando com `ToastNotification` + botão `Abrir pasta`.
+- [x] **Qualidade Validada:** `uv run ruff check .` sem erros e `uv run pytest` com **34 testes passando** (incluindo `tests/test_phase3_split_and_images.py` cobrindo motor, divisão por tamanho, escalonamento de DPI, cancelamento, workers, diálogos e integração na `MainWindow`).
 
 ---
 
@@ -54,18 +69,20 @@
 
 ---
 
-## 3. Próximo Passo Exato (Fase 3 e Fase 4)
+## 3. Próximo Passo Exato (Fase 4 e Fase 5)
 
-Ao retomar o trabalho (neste ou em um novo chat), escolher a próxima entrega de alto valor:
+Ao retomar o trabalho (neste ou em um novo chat), seguir para a próxima entrega de alto valor:
 
-1. **Fase 3 — Ferramenta Dividir PDF & Exportar Páginas como Imagens (PNG/JPG):**
-   - Implementar `PdfEngine.split_pdf(...)` (por intervalos `1-3, 4-7`, a cada `N` páginas ou 1 arquivo por página) e `PdfEngine.export_as_images(...)` (PNG/JPEG em 72/150/300 DPI).
-   - Criar `SplitDialog` e `ExportImagesDialog` limpos e intuitivos + botões na barra superior.
-   - Adicionar testes unitários e GUI.
-2. **Fase 4 — Compressão, Segurança (Proteger/Desbloquear AES-256), Marca d'Água, Numeração & Metadados:**
-   - Diálogo de Compressão com perfis (`Alta Qualidade`, `Equilibrado`, `Web/Leve`) e comparativo de economia (%).
-   - Diálogo de Proteção/Desbloqueio por senha AES-256 e permissões.
-   - Diálogo de Marca d'Água / Numeração de páginas e Editor/Limpador de Metadados.
+1. **Fase 4 — Compressão, Segurança (Proteger/Desbloquear AES-256), Marca d'Água, Numeração & Metadados:**
+   - Implementar motor puro em `PdfEngine` para:
+     - Compressão com perfis (`Leve / Alta Qualidade`, `Equilibrado`, `Web / Máxima Compressão`) retornando comparativo antes/depois (bytes e % economizado);
+     - Proteção por senha **AES-256** (usuário/proprietário + permissões de impressão/cópia/edição) e desbloqueio;
+     - Marca d'água (texto ou imagem, opacidade, rotação, posição/mosaico) e Numeração de páginas configurável;
+     - Leitura, edição e limpeza rápida de Metadados.
+   - Criar workers assíncronos + diálogos frameless modernos integrados à `MainWindow` (ex.: botão/menu `Ferramentas` para manter a barra superior limpa e espaçosa).
+   - Adicionar testes unitários, de resiliência e `pytest-qt`.
+2. **Fase 5 — Polimento, Performance Extreme & Empacotamento Windows (`.exe`):**
+   - Testes E2E/stress com PDFs 500+ páginas, ajustes High-DPI e build executável standalone com PyInstaller (`img/pdf.ico`).
 
 ---
 

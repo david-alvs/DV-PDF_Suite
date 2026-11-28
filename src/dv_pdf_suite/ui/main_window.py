@@ -39,16 +39,23 @@ from dv_pdf_suite.core.exceptions import (
     InvalidPasswordError,
     UnsupportedFileError,
 )
-from dv_pdf_suite.core.pdf_engine import ExportOptions, PdfEngine
+from dv_pdf_suite.core.pdf_engine import (
+    ExportOptions,
+    ImageExportOptions,
+    PdfEngine,
+    SplitOptions,
+)
 from dv_pdf_suite.models.document import PageItem
 from dv_pdf_suite.models.workspace import DocumentWorkspace, parse_page_ranges
 from dv_pdf_suite.ui.dialogs import (
     AboutDialog,
+    ExportImagesDialog,
     ExportProgressDialog,
     ModernAlertDialog,
     ModernTextInputDialog,
     PasswordDialog,
     PreviewDialog,
+    SplitDialog,
 )
 from dv_pdf_suite.ui.icons.svg_icons import (
     make_app_logo_pixmap,
@@ -65,7 +72,14 @@ from dv_pdf_suite.ui.widgets import (
 )
 from dv_pdf_suite.utils.logger import get_logger
 from dv_pdf_suite.utils.settings import AppSettings
-from dv_pdf_suite.workers import ExportWorker, ImportBatchResult, ImportWorker, ThumbnailManager
+from dv_pdf_suite.workers import (
+    ExportImagesWorker,
+    ExportWorker,
+    ImportBatchResult,
+    ImportWorker,
+    SplitWorker,
+    ThumbnailManager,
+)
 
 _log = get_logger("main_window")
 _RESIZE_BORDER_PX = 6
@@ -130,7 +144,7 @@ class MainWindow(QMainWindow):
         self._settings = settings
         self._workspace = DocumentWorkspace()
         self._thumbnails = ThumbnailManager(max_memory_mb=180, parent=self)
-        self._export_worker: ExportWorker | None = None
+        self._export_worker: ExportWorker | SplitWorker | ExportImagesWorker | None = None
         self._progress_dialog: ExportProgressDialog | None = None
 
         self.setWindowTitle(APP_NAME)
@@ -142,7 +156,7 @@ class MainWindow(QMainWindow):
             | Qt.WindowType.WindowMaximizeButtonHint
         )
         self.setWindowIcon(make_app_window_icon(self._theme.palette.accent))
-        self.setMinimumSize(900, 560)
+        self.setMinimumSize(960, 560)
         self.resize(1220, 760)
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
@@ -208,6 +222,9 @@ class MainWindow(QMainWindow):
         self._selection_bar.rotate_ccw_requested.connect(lambda: self._rotate_selected(-90))
         self._selection_bar.duplicate_requested.connect(self._duplicate_selected)
         self._selection_bar.extract_requested.connect(self._extract_selected)
+        self._selection_bar.export_images_requested.connect(
+            lambda: self.open_export_images_dialog(prefer_selected=True)
+        )
         self._selection_bar.delete_requested.connect(self._delete_selected)
         self._selection_bar.clear_selection_requested.connect(self._clear_selection)
         right_layout.addWidget(self._selection_bar)
@@ -224,6 +241,9 @@ class MainWindow(QMainWindow):
         self._grid.duplicate_requested.connect(self._duplicate_rows)
         self._grid.delete_requested.connect(self._delete_rows)
         self._grid.extract_requested.connect(self._extract_rows)
+        self._grid.export_images_requested.connect(
+            lambda _rows: self.open_export_images_dialog(prefer_selected=True)
+        )
         self._grid.insert_blank_requested.connect(self._insert_blank_page)
         self._grid.live_reorder_committed.connect(self._commit_live_reorder)
         self._grid.external_files_dropped.connect(self.import_files)
@@ -314,19 +334,39 @@ class MainWindow(QMainWindow):
         self._select_menu_btn.setMenu(self._select_menu)
         layout.addWidget(self._select_menu_btn)
 
-        self._blank_btn = QPushButton("Página em branco")
+        self._blank_btn = QPushButton("Em branco")
         self._blank_btn.setObjectName("GhostButton")
         self._blank_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._blank_btn.setToolTip("Inserir uma página em branco A4 ao final")
         self._blank_btn.clicked.connect(lambda: self._insert_blank_page(None))
         layout.addWidget(self._blank_btn)
 
-        self._reverse_btn = QPushButton("Inverter ordem")
+        self._reverse_btn = QPushButton("Inverter")
         self._reverse_btn.setObjectName("GhostButton")
         self._reverse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._reverse_btn.setToolTip("Inverter a ordem de todas as páginas")
         self._reverse_btn.clicked.connect(self._reverse_order)
         layout.addWidget(self._reverse_btn)
+
+        sep_tools = QFrame()
+        sep_tools.setObjectName("SeparatorV")
+        sep_tools.setFixedHeight(22)
+        layout.addWidget(sep_tools)
+
+        # Ferramentas de Divisão e Conversão para Imagens (Fase 3)
+        self._split_btn = QPushButton("Dividir")
+        self._split_btn.setObjectName("GhostButton")
+        self._split_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._split_btn.setToolTip("Dividir PDF em múltiplos arquivos (Ctrl+Shift+S)")
+        self._split_btn.clicked.connect(self.open_split_dialog)
+        layout.addWidget(self._split_btn)
+
+        self._images_btn = QPushButton("Imagens")
+        self._images_btn.setObjectName("GhostButton")
+        self._images_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._images_btn.setToolTip("Exportar páginas como imagens PNG ou JPEG (Ctrl+E)")
+        self._images_btn.clicked.connect(lambda: self.open_export_images_dialog(False))
+        layout.addWidget(self._images_btn)
 
         layout.addStretch()
 
@@ -437,6 +477,8 @@ class MainWindow(QMainWindow):
     def _setup_shortcuts(self) -> None:
         QShortcut(QKeySequence.StandardKey.Open, self, activated=self.open_files_dialog)
         QShortcut(QKeySequence.StandardKey.Save, self, activated=self.save_workspace_pdf)
+        QShortcut(QKeySequence("Ctrl+Shift+S"), self, activated=self.open_split_dialog)
+        QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open_export_images_dialog)
         QShortcut(QKeySequence.StandardKey.Undo, self, activated=self.undo)
         QShortcut(QKeySequence.StandardKey.Redo, self, activated=self.redo)
         QShortcut(QKeySequence("Ctrl+Shift+Z"), self, activated=self.redo)
@@ -458,6 +500,8 @@ class MainWindow(QMainWindow):
         self._select_menu_btn.setIcon(svg_icon("check_square", palette.text, size=15))
         self._blank_btn.setIcon(svg_icon("file_plus", palette.text, size=15))
         self._reverse_btn.setIcon(svg_icon("arrows_reverse", palette.text, size=15))
+        self._split_btn.setIcon(svg_icon("scissors", palette.text, size=15))
+        self._images_btn.setIcon(svg_icon("image", palette.text, size=15))
         self._about_btn.setIcon(svg_icon("info", palette.text, size=17))
         self._theme_btn.setIcon(
             svg_icon("sun" if palette.is_dark else "moon", palette.text, size=17)
@@ -557,6 +601,8 @@ class MainWindow(QMainWindow):
         self._undo_btn.setEnabled(self._workspace.can_undo)
         self._redo_btn.setEnabled(self._workspace.can_redo)
         self._save_btn.setEnabled(has_pages)
+        self._split_btn.setEnabled(has_pages)
+        self._images_btn.setEnabled(has_pages)
         self._select_menu_btn.setEnabled(has_pages)
         self._reverse_btn.setEnabled(self._workspace.page_count > 1)
 
@@ -934,7 +980,9 @@ class MainWindow(QMainWindow):
             lambda saved_path: self._on_export_succeeded(saved_path, mark_saved)
         )
         self._export_worker.cancelled.connect(self._on_export_cancelled)
-        self._export_worker.failed.connect(self._on_export_failed)
+        self._export_worker.failed.connect(
+            lambda msg: self._on_export_failed(msg, title="Erro ao salvar PDF")
+        )
         self._export_worker.finished.connect(self._cleanup_export_worker)
 
         self._export_worker.start()
@@ -967,12 +1015,12 @@ class MainWindow(QMainWindow):
             duration_ms=3500,
         )
 
-    def _on_export_failed(self, error_msg: str) -> None:
+    def _on_export_failed(self, error_msg: str, title: str = "Erro na exportação") -> None:
         if self._progress_dialog is not None:
             self._progress_dialog.reject()
         ModernAlertDialog(
-            title="Erro ao salvar PDF",
-            message=f"Não foi possível concluir a gravação do PDF:\n\n{error_msg}",
+            title=title,
+            message=f"Não foi possível concluir a operação:\n\n{error_msg}",
             palette=self._theme.palette,
             tone="error",
             confirm_text="Fechar",
@@ -986,6 +1034,168 @@ class MainWindow(QMainWindow):
         if self._progress_dialog is not None:
             self._progress_dialog.deleteLater()
             self._progress_dialog = None
+
+    # --- Dividir PDF & Exportar Páginas como Imagens (Fase 3) ---
+    def _default_output_prefix(self, fallback: str) -> str:
+        docs = self._workspace.documents
+        if docs:
+            return PdfEngine.sanitize_filename_prefix(docs[0].path.stem, fallback)
+        return fallback
+
+    def open_split_dialog(self) -> None:
+        """Abre o diálogo moderno para dividir o workspace em múltiplos arquivos PDF."""
+        if self._workspace.page_count == 0:
+            return
+
+        dlg = SplitDialog(
+            total_pages=self._workspace.page_count,
+            initial_dir=self._settings.last_directory,
+            default_prefix=self._default_output_prefix("documento"),
+            palette=self._theme.palette,
+            parent=self,
+        )
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        out_dir = dlg.output_dir
+        self._settings.last_directory = out_dir
+        self._start_split(output_dir=out_dir, options=dlg.split_options)
+
+    def _start_split(self, output_dir: Path, options: SplitOptions) -> None:
+        self._progress_dialog = ExportProgressDialog(
+            palette=self._theme.palette,
+            title="Dividindo PDF...",
+            initial_status="Preparando divisão dos arquivos...",
+            parent=self,
+        )
+        self._export_worker = SplitWorker(
+            pages=self._workspace.pages,
+            documents=self._workspace.all_registered_documents,
+            output_dir=output_dir,
+            options=options,
+            parent=self,
+        )
+        self._progress_dialog.cancel_requested.connect(self._export_worker.cancel)
+        self._export_worker.progress.connect(self._progress_dialog.update_progress)
+        self._export_worker.succeeded.connect(
+            lambda files: self._on_batch_export_succeeded(
+                files=files,
+                output_dir=output_dir,
+                title="PDF dividido com sucesso!",
+                unit_singular="arquivo PDF gerado",
+                unit_plural="arquivos PDF gerados",
+            )
+        )
+        self._export_worker.cancelled.connect(self._on_export_cancelled)
+        self._export_worker.failed.connect(
+            lambda msg: self._on_export_failed(msg, title="Erro ao dividir PDF")
+        )
+        self._export_worker.finished.connect(self._cleanup_export_worker)
+
+        self._export_worker.start()
+        self._progress_dialog.exec()
+
+    def open_export_images_dialog(self, prefer_selected: bool = False) -> None:
+        """Abre o diálogo moderno para exportar páginas como PNG ou JPEG."""
+        if self._workspace.page_count == 0:
+            return
+
+        selected_rows = self._grid.selected_rows()
+        dlg = ExportImagesDialog(
+            total_pages=self._workspace.page_count,
+            selected_count=len(selected_rows),
+            initial_dir=self._settings.last_directory,
+            default_prefix=self._default_output_prefix("pagina"),
+            palette=self._theme.palette,
+            prefer_selected=prefer_selected,
+            parent=self,
+        )
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        out_dir = dlg.output_dir
+        self._settings.last_directory = out_dir
+
+        all_pages = self._workspace.pages
+        if dlg.use_selected_only:
+            target_pages = [all_pages[i] for i in selected_rows if 0 <= i < len(all_pages)]
+        else:
+            target_pages = all_pages
+
+        if not target_pages:
+            return
+
+        self._start_export_images(
+            pages=target_pages,
+            output_dir=out_dir,
+            options=dlg.image_options,
+        )
+
+    def _start_export_images(
+        self,
+        pages: list[PageItem],
+        output_dir: Path,
+        options: ImageExportOptions,
+    ) -> None:
+        self._progress_dialog = ExportProgressDialog(
+            palette=self._theme.palette,
+            title="Exportando Imagens...",
+            initial_status="Preparando renderização das páginas...",
+            parent=self,
+        )
+        self._export_worker = ExportImagesWorker(
+            pages=pages,
+            documents=self._workspace.all_registered_documents,
+            output_dir=output_dir,
+            options=options,
+            parent=self,
+        )
+        self._progress_dialog.cancel_requested.connect(self._export_worker.cancel)
+        self._export_worker.progress.connect(self._progress_dialog.update_progress)
+        self._export_worker.succeeded.connect(
+            lambda files: self._on_batch_export_succeeded(
+                files=files,
+                output_dir=output_dir,
+                title="Imagens exportadas com sucesso!",
+                unit_singular="imagem exportada",
+                unit_plural="imagens exportadas",
+            )
+        )
+        self._export_worker.cancelled.connect(self._on_export_cancelled)
+        self._export_worker.failed.connect(
+            lambda msg: self._on_export_failed(msg, title="Erro ao exportar imagens")
+        )
+        self._export_worker.finished.connect(self._cleanup_export_worker)
+
+        self._export_worker.start()
+        self._progress_dialog.exec()
+
+    def _on_batch_export_succeeded(
+        self,
+        files: list[Path],
+        output_dir: Path,
+        title: str,
+        unit_singular: str,
+        unit_plural: str,
+    ) -> None:
+        if self._progress_dialog is not None:
+            self._progress_dialog.accept()
+
+        self._settings.last_directory = output_dir
+        count = len(files)
+        unit = unit_singular if count == 1 else unit_plural
+        self._show_status(f"{count} {unit} em {output_dir.name}", duration_ms=5000)
+
+        reveal_target = files[0] if files else output_dir
+        self._toast.show_toast(
+            title=title,
+            message=f"{count} {unit} em:\n{output_dir}",
+            tone="success",
+            action_label="Abrir pasta",
+            action_icon="folder_open",
+            action_callback=lambda p=reveal_target: self._reveal_in_explorer(p),
+            duration_ms=7000,
+        )
 
     @staticmethod
     def _reveal_in_explorer(path: Path) -> None:
