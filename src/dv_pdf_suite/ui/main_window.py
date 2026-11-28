@@ -183,18 +183,18 @@ class MainWindow(QMainWindow):
         self._empty_state.open_files_requested.connect(self.open_files_dialog)
         self._stack.addWidget(self._empty_state)
 
-        workspace_page = QWidget()
+        workspace_page = QWidget(self._stack)
         ws_row = QHBoxLayout(workspace_page)
         ws_row.setContentsMargins(0, 0, 0, 0)
         ws_row.setSpacing(0)
 
-        self._sidebar = FilesSidebar(self._theme.palette)
-        self._sidebar.setVisible(self._settings.sidebar_visible)
+        self._sidebar = FilesSidebar(self._theme.palette, parent=workspace_page)
         self._sidebar.remove_document_requested.connect(self._remove_document)
         self._sidebar.select_document_requested.connect(self._select_document_pages)
         self._sidebar.select_all_requested.connect(self._toggle_select_all)
         self._sidebar.clear_all_requested.connect(self._clear_workspace)
         ws_row.addWidget(self._sidebar)
+        self._sidebar.setVisible(self._settings.sidebar_visible)
 
         right_col = QWidget()
         right_layout = QVBoxLayout(right_col)

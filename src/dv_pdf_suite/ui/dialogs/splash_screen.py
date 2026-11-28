@@ -37,11 +37,12 @@ class SplashScreen(QWidget):
         self._step_idx = 0
 
         self.setWindowFlags(
-            Qt.WindowType.SplashScreen
+            Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setFixedSize(460, 270)
 
         outer = QVBoxLayout(self)
@@ -134,14 +135,8 @@ class SplashScreen(QWidget):
             )
 
     def start(self) -> None:
-        """Exibe o splash com fade-in suave e inicia o progresso de abertura."""
-        self.setWindowOpacity(0.0)
+        """Exibe o splash limpo (sem piscar janela vazia) e inicia o progresso de abertura."""
         self.show()
-
-        self._fade_anim.setStartValue(0.0)
-        self._fade_anim.setEndValue(1.0)
-        self._fade_anim.start()
-
         self._advance_step()
         self._timer.start()
 
