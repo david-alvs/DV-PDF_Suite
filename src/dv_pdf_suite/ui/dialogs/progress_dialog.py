@@ -18,6 +18,7 @@ class ExportProgressDialog(FramelessDialogBase):
         self,
         palette: ThemePalette,
         title: str = "Salvando PDF...",
+        initial_status: str = "Preparando páginas...",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
@@ -27,10 +28,11 @@ class ExportProgressDialog(FramelessDialogBase):
             show_close_button=False,
         )
         self.setModal(True)
-        self.setFixedWidth(450)
+        self.setFixedWidth(460)
 
-        self._status = QLabel("Preparando páginas...")
+        self._status = QLabel(initial_status)
         self._status.setObjectName("MutedLabel")
+        self._status.setWordWrap(True)
         self.body_layout.addWidget(self._status)
 
         self._bar = QProgressBar()

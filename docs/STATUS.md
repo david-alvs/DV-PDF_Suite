@@ -29,7 +29,7 @@
   - Renderização rápida de miniaturas e preview com rotação aplicada.
   - Exportação/mesclagem **atômica** (arquivo temporário + `os.replace`), proteção contra sobrescrita de arquivo fonte aberto, preservação de qualidade vetorial, geração automática de bookmarks por documento, progresso real e cancelamento cooperativo.
   - Cache LRU thread-safe com limite configurável de RAM (`ThumbnailCache`).
-- [x] **Workers Assíncronos** (`src/dv_pdf_suite/workers/thumbnail_worker.py`, `export_worker.py`): `ThumbnailManager` sobre `QThreadPool` (carregamento lazy sem duplicar tarefas) + `ExportWorker` com progresso real e cancelamento.
+- [x] **Workers Assíncronos** (`src/dv_pdf_suite/workers/thumbnail_worker.py`, `import_worker.py`, `export_worker.py`): `ThumbnailManager` sobre `QThreadPool` (carregamento lazy sem duplicar tarefas), `ImportWorker` com diálogo de progresso real etapa a etapa ao abrir múltiplos PDFs + cancelamento, e `ExportWorker` com progresso real e cancelamento.
 - [x] **Interface Moderna & Fácil de Usar** (`src/dv_pdf_suite/ui/`):
   - `EmptyStateWidget` com área convidativa de Drag & Drop.
   - `FilesSidebar` recolhível listando documentos carregados com barra de cor, contagem de páginas, tamanho e clique para selecionar/remover páginas do arquivo.

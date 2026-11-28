@@ -38,7 +38,6 @@ from dv_pdf_suite import APP_NAME
 from dv_pdf_suite.core.exceptions import (
     CorruptedPdfError,
     InvalidPasswordError,
-    PasswordRequiredError,
     UnsupportedFileError,
 )
 from dv_pdf_suite.core.pdf_engine import ExportOptions, PdfEngine
@@ -63,7 +62,7 @@ from dv_pdf_suite.ui.widgets import (
 )
 from dv_pdf_suite.utils.logger import get_logger
 from dv_pdf_suite.utils.settings import AppSettings
-from dv_pdf_suite.workers import ExportWorker, ThumbnailManager
+from dv_pdf_suite.workers import ExportWorker, ImportBatchResult, ImportWorker, ThumbnailManager
 
 _log = get_logger("main_window")
 _RESIZE_BORDER_PX = 6
@@ -583,52 +582,97 @@ class MainWindow(QMainWindow):
             self.import_files([Path(f) for f in files])
 
     def import_files(self, paths: list[Path], insert_at: int | None = None) -> None:
-        """Importa múltiplos PDFs/imagens com validação, senha sob demanda e relatório moderno."""
-        errors: list[str] = []
+        """Importa múltiplos PDFs/imagens em background com progresso real etapa a etapa."""
+        clean_paths = [Path(p) for p in paths]
+        if not clean_paths:
+            return
+
+        total = len(clean_paths)
+        colors = [self._workspace.next_color() for _ in clean_paths]
+        title = "Abrindo arquivo..." if total == 1 else f"Abrindo {total} arquivos..."
+
+        progress_dlg = ExportProgressDialog(
+            palette=self._theme.palette,
+            title=title,
+            initial_status=f"Preparando leitura de {total} arquivo(s)...",
+            parent=self,
+        )
+        worker = ImportWorker(paths=clean_paths, colors=colors, parent=self)
+        result_holder: list[ImportBatchResult] = []
+
+        def _on_completed(result: ImportBatchResult) -> None:
+            result_holder.append(result)
+            progress_dlg.accept()
+
+        progress_dlg.cancel_requested.connect(worker.cancel)
+        worker.progress.connect(progress_dlg.update_progress)
+        worker.completed.connect(_on_completed)
+
+        worker.start()
+        progress_dlg.exec()
+        worker.wait()
+        worker.deleteLater()
+        progress_dlg.deleteLater()
+
+        if not result_holder:
+            return
+
+        batch = result_holder[0]
+        errors = list(batch.errors)
         added_pages_count = 0
+        added_files_count = 0
         cursor = insert_at
 
-        for raw_path in paths:
-            path = Path(raw_path)
+        for doc in batch.documents:
+            inserted = self._workspace.add_document(doc, insert_at=cursor)
+            added_pages_count += len(inserted)
+            added_files_count += 1
+            if cursor is not None:
+                cursor += len(inserted)
+
+        # Solicita senha na thread da UI para eventuais PDFs criptografados
+        for enc_path in batch.password_required:
             password: str | None = None
             err_msg: str | None = None
-
             while True:
+                dlg = PasswordDialog(
+                    enc_path.name,
+                    palette=self._theme.palette,
+                    error_message=err_msg,
+                    parent=self,
+                )
+                if dlg.exec() != dlg.DialogCode.Accepted:
+                    break
+                password = dlg.password
                 try:
                     doc = PdfEngine.inspect_file(
-                        path,
+                        enc_path,
                         color_hex=self._workspace.next_color(),
                         password=password,
                     )
                     inserted = self._workspace.add_document(doc, insert_at=cursor)
                     added_pages_count += len(inserted)
+                    added_files_count += 1
                     if cursor is not None:
                         cursor += len(inserted)
                     break
-                except (PasswordRequiredError, InvalidPasswordError) as exc:
-                    err_msg = (
-                        "Senha incorreta. Tente novamente."
-                        if isinstance(exc, InvalidPasswordError)
-                        else None
-                    )
-                    dlg = PasswordDialog(
-                        path.name,
-                        palette=self._theme.palette,
-                        error_message=err_msg,
-                        parent=self,
-                    )
-                    if dlg.exec() != dlg.DialogCode.Accepted:
-                        break
-                    password = dlg.password
+                except InvalidPasswordError:
+                    err_msg = "Senha incorreta. Tente novamente."
                 except (UnsupportedFileError, CorruptedPdfError, OSError) as exc:
-                    errors.append(f"• {path.name}: {exc}")
-                    _log.warning("Erro ao importar '%s': %s", path, exc)
+                    errors.append(f"• {enc_path.name}: {exc}")
+                    _log.warning("Erro ao importar '%s': %s", enc_path, exc)
                     break
 
         if added_pages_count > 0:
             self._sync_ui()
-            word = "página adicionada" if added_pages_count == 1 else "páginas adicionadas"
-            self._show_status(f"{added_pages_count} {word} ao workspace.")
+            p_word = "página" if added_pages_count == 1 else "páginas"
+            f_word = "arquivo" if added_files_count == 1 else "arquivos"
+            msg = f"{added_files_count} {f_word} carregado(s) ({added_pages_count} {p_word})."
+            if batch.cancelled:
+                msg = f"Abertura interrompida · {msg}"
+            self._show_status(msg, duration_ms=4500)
+        elif batch.cancelled:
+            self._show_status("Abertura de arquivos cancelada.")
 
         if errors:
             ModernAlertDialog(
