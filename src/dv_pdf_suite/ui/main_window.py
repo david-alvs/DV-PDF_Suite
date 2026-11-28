@@ -45,17 +45,38 @@ from dv_pdf_suite.core.pdf_engine import (
     PdfEngine,
     SplitOptions,
 )
+from dv_pdf_suite.core.pdf_tools import (
+    CompressionOptions,
+    CompressionResult,
+    PageNumberOptions,
+    PdfMetadataUpdate,
+    SecurityOptions,
+    WatermarkOptions,
+    apply_page_numbers_workspace,
+    apply_watermark_workspace,
+    compress_workspace,
+    export_with_metadata,
+    format_file_size,
+    inspect_workspace_metadata,
+    protect_workspace,
+    unlock_workspace,
+)
 from dv_pdf_suite.models.document import PageItem
 from dv_pdf_suite.models.workspace import DocumentWorkspace, parse_page_ranges
 from dv_pdf_suite.ui.dialogs import (
     AboutDialog,
+    CompressDialog,
     ExportImagesDialog,
     ExportProgressDialog,
+    MetadataDialog,
     ModernAlertDialog,
     ModernTextInputDialog,
+    PageNumberDialog,
     PasswordDialog,
     PreviewDialog,
+    ProtectDialog,
     SplitDialog,
+    WatermarkDialog,
 )
 from dv_pdf_suite.ui.icons.svg_icons import (
     make_app_logo_pixmap,
@@ -77,6 +98,7 @@ from dv_pdf_suite.workers import (
     ExportWorker,
     ImportBatchResult,
     ImportWorker,
+    PdfToolWorker,
     SplitWorker,
     ThumbnailManager,
 )
@@ -144,7 +166,9 @@ class MainWindow(QMainWindow):
         self._settings = settings
         self._workspace = DocumentWorkspace()
         self._thumbnails = ThumbnailManager(max_memory_mb=180, parent=self)
-        self._export_worker: ExportWorker | SplitWorker | ExportImagesWorker | None = None
+        self._export_worker: (
+            ExportWorker | SplitWorker | ExportImagesWorker | PdfToolWorker | None
+        ) = None
         self._progress_dialog: ExportProgressDialog | None = None
 
         self.setWindowTitle(APP_NAME)
@@ -289,7 +313,7 @@ class MainWindow(QMainWindow):
         layout.addSpacing(8)
 
         # Botão Adicionar Arquivos
-        self._add_btn = QPushButton("Adicionar Arquivos")
+        self._add_btn = QPushButton("Adicionar")
         self._add_btn.setObjectName("PrimaryButton")
         self._add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_btn.setToolTip("Adicionar PDFs ou imagens (Ctrl+O)")
@@ -301,9 +325,10 @@ class MainWindow(QMainWindow):
         sep1.setFixedHeight(22)
         layout.addWidget(sep1)
 
-        # Desfazer / Refazer
-        self._undo_btn = QPushButton("Desfazer")
-        self._undo_btn.setObjectName("GhostButton")
+        # Desfazer / Refazer (ícones simétricos)
+        self._undo_btn = QPushButton()
+        self._undo_btn.setObjectName("IconButton")
+        self._undo_btn.setFixedSize(34, 34)
         self._undo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._undo_btn.setToolTip("Desfazer última ação (Ctrl+Z)")
         self._undo_btn.clicked.connect(self.undo)
@@ -322,7 +347,7 @@ class MainWindow(QMainWindow):
         sep2.setFixedHeight(22)
         layout.addWidget(sep2)
 
-        # Ferramentas de página
+        # Seleção rápida
         self._select_menu_btn = QToolButton()
         self._select_menu_btn.setObjectName("GhostButton")
         self._select_menu_btn.setText("Selecionar  ")
@@ -334,26 +359,7 @@ class MainWindow(QMainWindow):
         self._select_menu_btn.setMenu(self._select_menu)
         layout.addWidget(self._select_menu_btn)
 
-        self._blank_btn = QPushButton("Em branco")
-        self._blank_btn.setObjectName("GhostButton")
-        self._blank_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._blank_btn.setToolTip("Inserir uma página em branco A4 ao final")
-        self._blank_btn.clicked.connect(lambda: self._insert_blank_page(None))
-        layout.addWidget(self._blank_btn)
-
-        self._reverse_btn = QPushButton("Inverter")
-        self._reverse_btn.setObjectName("GhostButton")
-        self._reverse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._reverse_btn.setToolTip("Inverter a ordem de todas as páginas")
-        self._reverse_btn.clicked.connect(self._reverse_order)
-        layout.addWidget(self._reverse_btn)
-
-        sep_tools = QFrame()
-        sep_tools.setObjectName("SeparatorV")
-        sep_tools.setFixedHeight(22)
-        layout.addWidget(sep_tools)
-
-        # Ferramentas de Divisão e Conversão para Imagens (Fase 3)
+        # Dividir, Imagens e Menu de Ferramentas Avançadas (Fases 3 e 4)
         self._split_btn = QPushButton("Dividir")
         self._split_btn.setObjectName("GhostButton")
         self._split_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -367,6 +373,19 @@ class MainWindow(QMainWindow):
         self._images_btn.setToolTip("Exportar páginas como imagens PNG ou JPEG (Ctrl+E)")
         self._images_btn.clicked.connect(lambda: self.open_export_images_dialog(False))
         layout.addWidget(self._images_btn)
+
+        self._tools_menu_btn = QToolButton()
+        self._tools_menu_btn.setObjectName("GhostButton")
+        self._tools_menu_btn.setText("Ferramentas  ")
+        self._tools_menu_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._tools_menu_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._tools_menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tools_menu_btn.setToolTip(
+            "Comprimir, Proteger AES-256, Desbloquear, Marca d'Água, Numeração e Metadados"
+        )
+        self._tools_menu = QMenu(self._tools_menu_btn)
+        self._tools_menu_btn.setMenu(self._tools_menu)
+        layout.addWidget(self._tools_menu_btn)
 
         layout.addStretch()
 
@@ -474,6 +493,52 @@ class MainWindow(QMainWindow):
         self._select_menu.addAction("Inverter seleção", self._invert_selection)
         self._select_menu.addAction("Limpar seleção (Esc)", self._clear_selection)
 
+    def _rebuild_tools_menu(self, palette: ThemePalette) -> None:
+        self._tools_menu.clear()
+        self._tools_menu.addAction(
+            svg_icon("minimize_2", palette.text, 15),
+            "Comprimir e otimizar PDF...",
+            self.open_compress_dialog,
+        )
+        self._tools_menu.addAction(
+            svg_icon("lock", palette.text, 15),
+            "Proteger com senha (AES-256)...",
+            self.open_protect_dialog,
+        )
+        self._tools_menu.addAction(
+            svg_icon("unlock", palette.text, 15),
+            "Desbloquear PDF (remover senha)...",
+            self.unlock_workspace_pdf,
+        )
+        self._tools_menu.addSeparator()
+        self._tools_menu.addAction(
+            svg_icon("droplet", palette.text, 15),
+            "Aplicar marca d'água...",
+            self.open_watermark_dialog,
+        )
+        self._tools_menu.addAction(
+            svg_icon("hash", palette.text, 15),
+            "Numerar páginas...",
+            self.open_page_number_dialog,
+        )
+        self._tools_menu.addAction(
+            svg_icon("tag", palette.text, 15),
+            "Metadados e propriedades...",
+            self.open_metadata_dialog,
+        )
+        self._tools_menu.addSeparator()
+        self._tools_menu.addAction(
+            svg_icon("file_plus", palette.text, 15),
+            "Inserir página em branco A4",
+            lambda: self._insert_blank_page(None),
+        )
+        self._reverse_action = self._tools_menu.addAction(
+            svg_icon("arrows_reverse", palette.text, 15),
+            "Inverter ordem das páginas",
+            self._reverse_order,
+        )
+        self._reverse_action.setEnabled(self._workspace.page_count > 1)
+
     def _setup_shortcuts(self) -> None:
         QShortcut(QKeySequence.StandardKey.Open, self, activated=self.open_files_dialog)
         QShortcut(QKeySequence.StandardKey.Save, self, activated=self.save_workspace_pdf)
@@ -495,13 +560,12 @@ class MainWindow(QMainWindow):
         )
         self._sidebar_btn.setIcon(svg_icon("sidebar", palette.text, size=17))
         self._add_btn.setIcon(svg_icon("plus", "#FFFFFF", size=15, stroke_width=2.4))
-        self._undo_btn.setIcon(svg_icon("undo", palette.text, size=15))
-        self._redo_btn.setIcon(svg_icon("redo", palette.text, size=15))
+        self._undo_btn.setIcon(svg_icon("undo", palette.text, size=16))
+        self._redo_btn.setIcon(svg_icon("redo", palette.text, size=16))
         self._select_menu_btn.setIcon(svg_icon("check_square", palette.text, size=15))
-        self._blank_btn.setIcon(svg_icon("file_plus", palette.text, size=15))
-        self._reverse_btn.setIcon(svg_icon("arrows_reverse", palette.text, size=15))
         self._split_btn.setIcon(svg_icon("scissors", palette.text, size=15))
         self._images_btn.setIcon(svg_icon("image", palette.text, size=15))
+        self._tools_menu_btn.setIcon(svg_icon("sliders", palette.text, size=15))
         self._about_btn.setIcon(svg_icon("info", palette.text, size=17))
         self._theme_btn.setIcon(
             svg_icon("sun" if palette.is_dark else "moon", palette.text, size=17)
@@ -512,6 +576,7 @@ class MainWindow(QMainWindow):
         self._update_maximize_icon()
 
         self._rebuild_select_menu(palette)
+        self._rebuild_tools_menu(palette)
         self._empty_state.apply_theme(palette)
         self._sidebar.apply_theme(palette)
         self._selection_bar.apply_theme(palette)
@@ -603,8 +668,10 @@ class MainWindow(QMainWindow):
         self._save_btn.setEnabled(has_pages)
         self._split_btn.setEnabled(has_pages)
         self._images_btn.setEnabled(has_pages)
+        self._tools_menu_btn.setEnabled(has_pages)
         self._select_menu_btn.setEnabled(has_pages)
-        self._reverse_btn.setEnabled(self._workspace.page_count > 1)
+        if hasattr(self, "_reverse_action"):
+            self._reverse_action.setEnabled(self._workspace.page_count > 1)
 
         if has_pages:
             p_word = "página" if self._workspace.page_count == 1 else "páginas"
@@ -1195,6 +1262,383 @@ class MainWindow(QMainWindow):
             action_icon="folder_open",
             action_callback=lambda p=reveal_target: self._reveal_in_explorer(p),
             duration_ms=7000,
+        )
+
+    # --- Ferramentas Avançadas: Compressão, Segurança, Marca d'Água, Numeração, Metadados ---
+    def _prompt_save_pdf_destination(self, dialog_title: str, default_name: str) -> Path | None:
+        suggested = str(Path(self._settings.last_directory) / default_name)
+        chosen, _ = QFileDialog.getSaveFileName(
+            self,
+            dialog_title,
+            suggested,
+            "Arquivo PDF (*.pdf)",
+        )
+        if not chosen.strip():
+            return None
+
+        dest_path = PdfEngine.ensure_pdf_extension(chosen).resolve()
+        self._settings.last_directory = dest_path.parent
+
+        open_paths = {d.path.resolve() for d in self._workspace.documents}
+        if dest_path in open_paths:
+            dlg = ModernAlertDialog(
+                title="Substituir arquivo original?",
+                message=(
+                    f"O arquivo de destino '{dest_path.name}' está aberto nesta sessão.\n\n"
+                    "Deseja realmente substituí-lo com gravação segura?"
+                ),
+                palette=self._theme.palette,
+                tone="warning",
+                confirm_text="Sim, substituir",
+                cancel_text="Cancelar",
+                parent=self,
+            )
+            if dlg.exec() != dlg.DialogCode.Accepted:
+                return None
+
+        return dest_path
+
+    def _run_tool_worker(
+        self,
+        *,
+        progress_title: str,
+        initial_status: str,
+        error_title: str,
+        task: object,
+        on_success: object,
+    ) -> None:
+        self._progress_dialog = ExportProgressDialog(
+            palette=self._theme.palette,
+            title=progress_title,
+            initial_status=initial_status,
+            parent=self,
+        )
+        self._export_worker = PdfToolWorker(task=task, parent=self)  # type: ignore[arg-type]
+        self._progress_dialog.cancel_requested.connect(self._export_worker.cancel)
+        self._export_worker.progress.connect(self._progress_dialog.update_progress)
+        self._export_worker.succeeded.connect(on_success)  # type: ignore[arg-type]
+        self._export_worker.cancelled.connect(self._on_export_cancelled)
+        self._export_worker.failed.connect(
+            lambda msg: self._on_export_failed(msg, title=error_title)
+        )
+        self._export_worker.finished.connect(self._cleanup_export_worker)
+
+        self._export_worker.start()
+        self._progress_dialog.exec()
+
+    def open_compress_dialog(self) -> None:
+        if self._workspace.page_count == 0:
+            return
+        total_size = sum(d.file_size_bytes for d in self._workspace.documents)
+        dlg = CompressDialog(
+            total_pages=self._workspace.page_count,
+            total_size_bytes=total_size,
+            palette=self._theme.palette,
+            parent=self,
+        )
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        prefix = self._default_output_prefix("documento")
+        dest = self._prompt_save_pdf_destination(
+            "Salvar PDF Comprimido", f"{prefix}_comprimido.pdf"
+        )
+        if dest is None:
+            return
+        self._start_compress(dest, dlg.compression_options)
+
+    def _start_compress(self, dest_path: Path, options: CompressionOptions) -> None:
+        pages = self._workspace.pages
+        docs = self._workspace.all_registered_documents
+
+        def _on_done(result: CompressionResult) -> None:
+            if self._progress_dialog is not None:
+                self._progress_dialog.accept()
+            before = format_file_size(result.original_bytes)
+            after = format_file_size(result.compressed_bytes)
+            pct = result.saved_percent
+            summary = (
+                f"{before} → {after} ({pct:.1f}% menor)"
+                if pct >= 0.1
+                else f"Tamanho final: {after}"
+            )
+            self._show_status(f"PDF comprimido: {summary}", duration_ms=6000)
+            self._toast.show_toast(
+                title="PDF comprimido com sucesso!",
+                message=f"{summary}\n{result.output_path}",
+                tone="success",
+                action_label="Abrir pasta",
+                action_icon="folder_open",
+                action_callback=lambda p=result.output_path: self._reveal_in_explorer(p),
+                duration_ms=8000,
+            )
+
+        self._run_tool_worker(
+            progress_title="Comprimindo PDF...",
+            initial_status="Analisando páginas e imagens...",
+            error_title="Erro ao comprimir PDF",
+            task=lambda cb, cancel: compress_workspace(
+                pages=pages,
+                documents=docs,
+                output_path=dest_path,
+                options=options,
+                progress_cb=cb,
+                is_cancelled=cancel,
+            ),
+            on_success=_on_done,
+        )
+
+    def open_protect_dialog(self) -> None:
+        if self._workspace.page_count == 0:
+            return
+        dlg = ProtectDialog(palette=self._theme.palette, parent=self)
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        prefix = self._default_output_prefix("documento")
+        dest = self._prompt_save_pdf_destination("Salvar PDF Protegido", f"{prefix}_protegido.pdf")
+        if dest is None:
+            return
+        self._start_protect(dest, dlg.security_options)
+
+    def _start_protect(self, dest_path: Path, options: SecurityOptions) -> None:
+        pages = self._workspace.pages
+        docs = self._workspace.all_registered_documents
+
+        def _on_done(saved_path: Path) -> None:
+            if self._progress_dialog is not None:
+                self._progress_dialog.accept()
+            self._show_status(f"PDF protegido (AES-256): {saved_path.name}", duration_ms=5500)
+            self._toast.show_toast(
+                title="PDF protegido com AES-256!",
+                message=str(saved_path),
+                tone="success",
+                action_label="Abrir pasta",
+                action_icon="folder_open",
+                action_callback=lambda p=saved_path: self._reveal_in_explorer(p),
+                duration_ms=7000,
+            )
+
+        self._run_tool_worker(
+            progress_title="Protegendo PDF (AES-256)...",
+            initial_status="Aplicando criptografia AES-256...",
+            error_title="Erro ao proteger PDF",
+            task=lambda cb, cancel: protect_workspace(
+                pages=pages,
+                documents=docs,
+                output_path=dest_path,
+                options=options,
+                progress_cb=cb,
+                is_cancelled=cancel,
+            ),
+            on_success=_on_done,
+        )
+
+    def unlock_workspace_pdf(self) -> None:
+        if self._workspace.page_count == 0:
+            return
+        prefix = self._default_output_prefix("documento")
+        dest = self._prompt_save_pdf_destination(
+            "Salvar PDF Desbloqueado (Sem Senha)", f"{prefix}_desbloqueado.pdf"
+        )
+        if dest is None:
+            return
+        self._start_unlock(dest)
+
+    def _start_unlock(self, dest_path: Path) -> None:
+        pages = self._workspace.pages
+        docs = self._workspace.all_registered_documents
+
+        def _on_done(saved_path: Path) -> None:
+            if self._progress_dialog is not None:
+                self._progress_dialog.accept()
+            self._show_status(f"PDF desbloqueado: {saved_path.name}", duration_ms=5500)
+            self._toast.show_toast(
+                title="PDF desbloqueado com sucesso!",
+                message=f"Proteção removida em:\n{saved_path}",
+                tone="success",
+                action_label="Abrir pasta",
+                action_icon="folder_open",
+                action_callback=lambda p=saved_path: self._reveal_in_explorer(p),
+                duration_ms=7000,
+            )
+
+        self._run_tool_worker(
+            progress_title="Desbloqueando PDF...",
+            initial_status="Removendo criptografia e restrições...",
+            error_title="Erro ao desbloquear PDF",
+            task=lambda cb, cancel: unlock_workspace(
+                pages=pages,
+                documents=docs,
+                output_path=dest_path,
+                progress_cb=cb,
+                is_cancelled=cancel,
+            ),
+            on_success=_on_done,
+        )
+
+    def open_watermark_dialog(self) -> None:
+        if self._workspace.page_count == 0:
+            return
+        pages = self._workspace.pages
+        dlg = WatermarkDialog(
+            preview_page=pages[0],
+            documents=self._workspace.all_registered_documents,
+            total_pages=len(pages),
+            selected_rows=self._grid.selected_rows(),
+            palette=self._theme.palette,
+            parent=self,
+        )
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        prefix = self._default_output_prefix("documento")
+        dest = self._prompt_save_pdf_destination(
+            "Salvar PDF com Marca d'Água", f"{prefix}_marca_dagua.pdf"
+        )
+        if dest is None:
+            return
+        self._start_watermark(dest, dlg.watermark_options)
+
+    def _start_watermark(self, dest_path: Path, options: WatermarkOptions) -> None:
+        pages = self._workspace.pages
+        docs = self._workspace.all_registered_documents
+
+        def _on_done(saved_path: Path) -> None:
+            if self._progress_dialog is not None:
+                self._progress_dialog.accept()
+            self._show_status(f"Marca d'água aplicada: {saved_path.name}", duration_ms=5500)
+            self._toast.show_toast(
+                title="Marca d'água aplicada com sucesso!",
+                message=str(saved_path),
+                tone="success",
+                action_label="Abrir pasta",
+                action_icon="folder_open",
+                action_callback=lambda p=saved_path: self._reveal_in_explorer(p),
+                duration_ms=7000,
+            )
+
+        self._run_tool_worker(
+            progress_title="Aplicando Marca d'Água...",
+            initial_status="Inserindo marca d'água nas páginas...",
+            error_title="Erro ao aplicar marca d'água",
+            task=lambda cb, cancel: apply_watermark_workspace(
+                pages=pages,
+                documents=docs,
+                output_path=dest_path,
+                options=options,
+                progress_cb=cb,
+                is_cancelled=cancel,
+            ),
+            on_success=_on_done,
+        )
+
+    def open_page_number_dialog(self) -> None:
+        if self._workspace.page_count == 0:
+            return
+        pages = self._workspace.pages
+        dlg = PageNumberDialog(
+            preview_page=pages[0],
+            documents=self._workspace.all_registered_documents,
+            total_pages=len(pages),
+            palette=self._theme.palette,
+            parent=self,
+        )
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        prefix = self._default_output_prefix("documento")
+        dest = self._prompt_save_pdf_destination("Salvar PDF Numerado", f"{prefix}_numerado.pdf")
+        if dest is None:
+            return
+        self._start_page_numbers(dest, dlg.page_number_options)
+
+    def _start_page_numbers(self, dest_path: Path, options: PageNumberOptions) -> None:
+        pages = self._workspace.pages
+        docs = self._workspace.all_registered_documents
+
+        def _on_done(saved_path: Path) -> None:
+            if self._progress_dialog is not None:
+                self._progress_dialog.accept()
+            self._show_status(f"Páginas numeradas: {saved_path.name}", duration_ms=5500)
+            self._toast.show_toast(
+                title="Páginas numeradas com sucesso!",
+                message=str(saved_path),
+                tone="success",
+                action_label="Abrir pasta",
+                action_icon="folder_open",
+                action_callback=lambda p=saved_path: self._reveal_in_explorer(p),
+                duration_ms=7000,
+            )
+
+        self._run_tool_worker(
+            progress_title="Numerando Páginas...",
+            initial_status="Inserindo numeração nas páginas...",
+            error_title="Erro ao numerar páginas",
+            task=lambda cb, cancel: apply_page_numbers_workspace(
+                pages=pages,
+                documents=docs,
+                output_path=dest_path,
+                options=options,
+                progress_cb=cb,
+                is_cancelled=cancel,
+            ),
+            on_success=_on_done,
+        )
+
+    def open_metadata_dialog(self) -> None:
+        if self._workspace.page_count == 0:
+            return
+        info = inspect_workspace_metadata(self._workspace.pages, self._workspace.documents)
+        dlg = MetadataDialog(info=info, palette=self._theme.palette, parent=self)
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+
+        prefix = self._default_output_prefix("documento")
+        suffix = "sem_metadados" if dlg.metadata_update.clear_all else "metadados"
+        dest = self._prompt_save_pdf_destination(
+            "Salvar PDF com Metadados Atualizados", f"{prefix}_{suffix}.pdf"
+        )
+        if dest is None:
+            return
+        self._start_metadata_export(dest, dlg.metadata_update)
+
+    def _start_metadata_export(self, dest_path: Path, update: PdfMetadataUpdate) -> None:
+        pages = self._workspace.pages
+        docs = self._workspace.all_registered_documents
+
+        def _on_done(saved_path: Path) -> None:
+            if self._progress_dialog is not None:
+                self._progress_dialog.accept()
+            title = (
+                "Metadados limpos com sucesso!"
+                if update.clear_all
+                else "Metadados atualizados com sucesso!"
+            )
+            self._show_status(f"{title} ({saved_path.name})", duration_ms=5500)
+            self._toast.show_toast(
+                title=title,
+                message=str(saved_path),
+                tone="success",
+                action_label="Abrir pasta",
+                action_icon="folder_open",
+                action_callback=lambda p=saved_path: self._reveal_in_explorer(p),
+                duration_ms=7000,
+            )
+
+        self._run_tool_worker(
+            progress_title="Atualizando Metadados...",
+            initial_status="Gravando propriedades do documento...",
+            error_title="Erro ao atualizar metadados",
+            task=lambda cb, cancel: export_with_metadata(
+                pages=pages,
+                documents=docs,
+                output_path=dest_path,
+                update=update,
+                progress_cb=cb,
+                is_cancelled=cancel,
+            ),
+            on_success=_on_done,
         )
 
     @staticmethod
