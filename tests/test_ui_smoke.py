@@ -91,7 +91,13 @@ def test_main_window_lifecycle_frameless_live_drag_and_toast(
     assert theme.is_dark is False
     assert theme.palette.accent == "#E11D48"
 
+    # Abertura maximizada atualiza estado da janela e remove borda externa da moldura
     window._workspace.mark_saved()
+    window.showMaximized()
+    qtbot.wait(30)
+    assert window.isMaximized() is True
+    assert window._shell.property("windowMaximized") is True
+
     window.close()
 
 

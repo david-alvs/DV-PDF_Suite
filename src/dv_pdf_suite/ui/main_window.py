@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
     def _build_ui(self) -> None:
         self._shell = QFrame()
         self._shell.setObjectName("WindowShell")
-        self._shell.setProperty("maximized", False)
+        self._shell.setProperty("windowMaximized", False)
         self._shell.setMouseTracking(True)
         self.setCentralWidget(self._shell)
 
@@ -594,7 +594,7 @@ class MainWindow(QMainWindow):
         is_max = self.isMaximized()
         icon_name = "win_restore" if is_max else "win_maximize"
         self._max_btn.setIcon(svg_icon(icon_name, self._theme.palette.text_muted, size=13))
-        self._shell.setProperty("maximized", is_max)
+        self._shell.setProperty("windowMaximized", is_max)
         self._shell.style().unpolish(self._shell)
         self._shell.style().polish(self._shell)
 
@@ -603,8 +603,17 @@ class MainWindow(QMainWindow):
             self._update_maximize_icon()
         super().changeEvent(event)
 
+    def showEvent(self, event: QEvent) -> None:
+        super().showEvent(event)  # type: ignore[arg-type]
+        self._update_maximize_icon()
+
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        if (
+            hasattr(self, "_shell")
+            and bool(self._shell.property("windowMaximized")) != self.isMaximized()
+        ):
+            self._update_maximize_icon()
         if hasattr(self, "_toast"):
             self._toast.reposition()
 

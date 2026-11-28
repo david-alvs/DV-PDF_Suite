@@ -46,7 +46,7 @@ def run(argv: list[str] | None = None) -> int:
         if not window_holder:
             _build_main_window()
         window = window_holder[0]
-        window.show()
+        window.showMaximized()
         window.raise_()
         window.activateWindow()
         if cli_files:

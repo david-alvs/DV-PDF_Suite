@@ -108,7 +108,7 @@ def build_stylesheet(p: ThemePalette) -> str:
         border: 1px solid {p.border_strong};
     }}
 
-    QFrame#WindowShell[maximized="true"] {{
+    QFrame#WindowShell[windowMaximized="true"] {{
         border: none;
     }}
 
