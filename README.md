@@ -97,9 +97,10 @@ uv run pytest -v
 uv run ruff check .
 uv run ruff format --check .
 
-# Gerar executável Windows standalone (.exe) via PyInstaller
-uv run python packaging/build_windows.py                 # Portátil único (dist/DV-PDF_Suite.exe)
-uv run python packaging/build_windows.py --mode onedir   # Pasta otimizada de abertura rápida
+# Gerar instalador Windows (Setup .exe) e executáveis via PyInstaller + Inno Setup
+uv run python packaging/build_windows.py                   # Instalador Setup (dist/DV-PDF_Suite_Setup_v2.0.0.exe)
+uv run python packaging/build_windows.py --mode onedir     # Pasta otimizada de abertura rápida
+uv run python packaging/build_windows.py --mode onefile    # Executável único portátil
 ```
 
 ### Arquitetura do Projeto
