@@ -86,9 +86,9 @@
 - [x] **Testes E2E de Stress (`tests/test_phase5_performance_and_polish.py`):**
   - Stress completo com **PDF real de 520 páginas** validando tempo de carga, pool de handles, limite de RAM do LRU, sobrescrita atômica no Windows, exportação + divisão em blocos, inicialização da `MainWindow` `< 1,5s` e rolagem virtualizada.
   - **45 testes passando** em ~23s + `uv run ruff check .` e `uv run ruff format --check .` limpos.
-- [x] **Empacotamento Standalone Windows (`.exe`) (`packaging/dv_pdf_suite.spec`, `packaging/build_windows.py`, `packaging/version_info.txt`, `.gitignore`):**
-  - Build reproduzível em modo **`onefile`** (`dist/DV-PDF_Suite.exe`, **92,8 MB**, portátil único) e modo **`onedir`** (`dist/DV-PDF_Suite/DV-PDF_Suite.exe`, abertura rápida), com exclusão de módulos Qt não utilizados, ícone oficial `img/pdf.ico` e metadados nativos Windows (`2.0.0.0`).
-  - Ambos os executáveis compilados e validados abrindo a janela real `DV-PDF Suite` sem erros.
+- [x] **Empacotamento Standalone & Instalador Windows (`.exe`) (`packaging/dv_pdf_suite.spec`, `packaging/installer.iss`, `packaging/build_windows.py`, `packaging/version_info.txt`, `.gitignore`):**
+  - Build reproduzível em modo **`installer`** (`dist/DV-PDF_Suite_Setup_v2.0.0.exe`, **73,63 MB** via Inno Setup 6 `lzma2/max`, instala o modo rápido `onedir`, com licença AGPL v3.0, desinstalador nativo e opção *"Abrir com DV-PDF Suite"* no menu de contexto de PDFs), além de **`onedir`** (`dist/DV-PDF_Suite/DV-PDF_Suite.exe`) e **`onefile`** (`dist/DV-PDF_Suite.exe`, 92,8 MB).
+  - Executáveis e instalador compilados e validados sem erros.
 
 ---
 
@@ -115,7 +115,6 @@ Ao retomar o trabalho (neste ou em um novo chat), seguir para a próxima entrega
    - Assinatura visual (PNG transparente / desenho livre) e carimbos rápidos (RF-10.2);
    - Recorte visual de margens (*Crop*) e comparação visual lado a lado (RF-10.4);
    - OCR local opcional (integração com Tesseract) para PDFs escaneados (RF-10.3).
-2. **Opcional (Distribuição):** Criar instalador Windows (Inno Setup / MSIX) a partir do build `onedir` (`dist/DV-PDF_Suite/`) para associação automática de arquivos `.pdf` ("Abrir com DV-PDF Suite").
 
 ---
 
