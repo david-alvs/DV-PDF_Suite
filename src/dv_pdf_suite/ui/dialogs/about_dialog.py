@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from dv_pdf_suite import APP_AUTHOR, APP_GITHUB, APP_NAME, __version__
+from dv_pdf_suite import APP_AUTHOR, APP_GITHUB, APP_NAME, APP_REPO_URL, __version__
 from dv_pdf_suite.ui.dialogs.modern_dialog import FramelessDialogBase
 from dv_pdf_suite.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from dv_pdf_suite.ui.icons.svg_icons import make_app_logo_pixmap, svg_icon
@@ -66,10 +66,12 @@ class AboutDialog(FramelessDialogBase):
         info_layout.setSpacing(6)
 
         author = QLabel(
-            f"<b>Desenvolvedor:</b> {APP_AUTHOR}<br>"
+            f"<b>Desenvolvedor:</b> "
+            f"<a href='{APP_GITHUB}' style='color:{palette.text}; text-decoration:none;'>"
+            f"{APP_AUTHOR}</a><br>"
             f"<b>Licença:</b> GNU AGPL v3.0 (Open-Source)<br>"
-            f"<b>GitHub:</b> "
-            f"<a href='{APP_GITHUB}' style='color:{palette.accent};'>{APP_GITHUB}</a>"
+            f"<b>Repositório:</b> "
+            f"<a href='{APP_REPO_URL}' style='color:{palette.accent};'>{APP_REPO_URL}</a>"
         )
         author.setOpenExternalLinks(True)
         info_layout.addWidget(author)
