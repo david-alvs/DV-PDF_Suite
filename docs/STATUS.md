@@ -2,8 +2,8 @@
 
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
-**Última atualização:** 28/11/2026  
-**Fase atual:** **v2.0.0 RELEASE COMPLETA — Fases 1, 2, 3, 4 e 5 CONCLUÍDAS!** (Motor O(N), Pool de Handles, Grade 500+ páginas, High-DPI, Guia de Atalhos `F1`, Build Windows `.exe` `onefile` & `onedir` validado) → Prontos para **Fase 6 (v2.1+ — Busca de Texto, Assinatura Visual, Recorte & OCR)**.
+**Última atualização:** 01/12/2026  
+**Fase atual:** **v2.0.1 — Melhorias de UX & Integração Windows CONCLUÍDAS!** (Preview com rolagem contínua, rotação com `Ctrl+Shift+Setas`, Aero Snap `Win+Setas`, preservação da ordem de seleção no Windows, abertura na mesma instância via IPC e menu de contexto para PDF + Imagens) → Aguardando aprovação da proposta de **Verificador de Atualizações via GitHub + Tela de Novidades**.
 
 ---
 
@@ -90,6 +90,22 @@
   - Build reproduzível em modo **`installer`** (`dist/DV-PDF_Suite_Setup_v2.0.0.exe`, **73,63 MB** via Inno Setup 6 `lzma2/max`, instala o modo rápido `onedir`, com licença AGPL v3.0, desinstalador nativo e opção *"Abrir com DV-PDF Suite"* no menu de contexto de PDFs), além de **`onedir`** (`dist/DV-PDF_Suite/DV-PDF_Suite.exe`) e **`onefile`** (`dist/DV-PDF_Suite.exe`, 92,8 MB).
   - Executáveis e instalador compilados e validados sem erros.
 
+### Melhorias de UX & Integração Windows (Pós-v2.0.0)
+- [x] **Visualizador com Rolagem Contínua (`src/dv_pdf_suite/ui/dialogs/preview_dialog.py`):**
+  - Canvas vertical virtualizado (`_ContinuousPagesCanvas`) exibindo todas as páginas em rolagem contínua suave, renderização sob demanda em `QThreadPool` com cache LRU (16 páginas), sincronização automática do indicador `"Página X de Y"` durante o scroll, `Ctrl+Scroll` para zoom fluido (40%–300%) e botões/setas saltando diretamente à página desejada.
+- [x] **Atalhos `Ctrl+Shift+Setas` para Rotação (`ui/main_window.py`, `ui/widgets/thumbnail_grid.py`, `ui/dialogs/preview_dialog.py`, `ui/dialogs/shortcuts_dialog.py`, `ui/widgets/selection_bar.py`):**
+  - `Ctrl+Shift+→` (`+90°`), `Ctrl+Shift+←` (`-90°`), `Ctrl+Shift+↑` e `Ctrl+Shift+↓` (`180°`) funcionando tanto na grade de miniaturas (sem conflito com seleção do `QListView`) quanto no visualizador contínuo, refletidos no Guia de Atalhos (`F1`).
+- [x] **Aero Snap (`Win+Setas`) & Janela Frameless Responsiva (`src/dv_pdf_suite/utils/win32_window.py`, `ui/main_window.py`, `ui/widgets/selection_bar.py`):**
+  - Estilos Win32 nativos (`WS_THICKFRAME | WS_CAPTION | WS_MAXIMIZEBOX | WS_MINIMIZEBOX | WS_SYSMENU`) + tratamento de `WM_NCCALCSIZE` (com compensação de bordas ao maximizar em High-DPI) e `WM_NCHITTEST` (`HTCAPTION` / bordas de redimensionamento) + sombra DWM + modo compacto responsivo da barra superior/seleção permitindo dividir a tela com `Win+←`/`Win+→` a partir de `600px`.
+- [x] **Ordem de Seleção de Arquivos no Windows (`src/dv_pdf_suite/utils/win32_file_dialog.py`, `ui/main_window.py`):**
+  - Diálogo nativo COM `IFileOpenDialog` com `IFileDialogEvents::OnSelectionChange` e `SelectionOrderTracker` rastreando exatamente a ordem cronológica dos cliques (com fallback transparente para `QFileDialog` em outras plataformas).
+- [x] **Mesma Instância (IPC) + Menu de Contexto Windows para PDF e Imagens (`src/dv_pdf_suite/utils/single_instance.py`, `utils/windows_integration.py`, `app.py`, `packaging/installer.iss`, `packaging/dv_pdf_suite.spec`):**
+  - Ponte IPC local (`QLocalServer`/`QLocalSocket` + `QLockFile` contra race condition + coalescência em lote de 260ms) com flags `--same-instance` e `--new-window`, além de `--register-context-menu` / `--unregister-context-menu`.
+  - Submenu cascata `"Abrir com DV-PDF Suite"` em `Software\Classes\*\shell\DVPDFSuite` com `AppliesTo` para **PDF + imagens** (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tif`, `.tiff`) e `MultiSelectModel="Player"`, oferecendo **"Abrir juntos na mesma janela"** e **"Abrir em janelas separadas"** (removendo a entrada antiga exclusiva de `.pdf`).
+  - `PySide6.QtNetwork` reabilitado no `packaging/dv_pdf_suite.spec` para empacotamento standalone.
+- [x] **Testes Automatizados (`tests/test_ux_improvements.py`):**
+  - **50 testes passando** + `uv run ruff check .` e `uv run ruff format --check .` limpos.
+
 ---
 
 ## 2. Decisões Arquiteturais e de Produto Registradas
@@ -106,11 +122,13 @@
 
 ---
 
-## 3. Próximo Passo Exato (Fase 6 — v2.1+)
+## 3. Próximo Passo Exato
 
-Ao retomar o trabalho (neste ou em um novo chat), seguir para a próxima entrega:
+Ao retomar o trabalho (neste ou em um novo chat):
 
-1. **Fase 6 — Recursos Avançados (v2.1+):**
+1. **Aprovação e implementação do Verificador de Atualizações via GitHub + Tela de Novidades ("O que mudou")** (proposta enviada ao usuário).
+2. **Rebuild do instalador Windows** (`uv run python packaging/build_windows.py`) após consolidar as melhorias / nova versão.
+3. **Fase 6 — Recursos Avançados (v2.1+):**
    - Busca de texto dentro dos documentos carregados com destaque e salto direto para a página (RF-10.1);
    - Assinatura visual (PNG transparente / desenho livre) e carimbos rápidos (RF-10.2);
    - Recorte visual de margens (*Crop*) e comparação visual lado a lado (RF-10.4);

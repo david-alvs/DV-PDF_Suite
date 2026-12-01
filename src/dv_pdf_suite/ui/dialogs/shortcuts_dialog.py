@@ -30,6 +30,8 @@ SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("Ctrl+Z / Ctrl+Y", "Desfazer / Refazer última ação"),
             ("Ctrl+A / Ctrl+I", "Selecionar tudo / Inverter seleção"),
+            ("Ctrl+Shift+← / →", "Girar selecionadas 90° anti-horário / horário"),
+            ("Ctrl+Shift+↑ / ↓", "Girar selecionadas em 180°"),
             ("Ctrl+R / Ctrl+Shift+R", "Girar selecionadas 90° horário / anti-horário"),
             ("Ctrl+D", "Duplicar páginas selecionadas"),
             ("Delete", "Excluir páginas selecionadas"),
