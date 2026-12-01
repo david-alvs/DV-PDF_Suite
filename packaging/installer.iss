@@ -49,7 +49,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "contextmenu"; Description: "Adicionar ""Abrir com DV-PDF Suite"" no menu de contexto de arquivos PDF"; GroupDescription: "Integração com o Windows:"
+Name: "contextmenu"; Description: "Adicionar ""Abrir com DV-PDF Suite"" no menu de contexto de arquivos PDF e imagens"; GroupDescription: "Integração com o Windows:"
 
 [Files]
 Source: "..\dist\DV-PDF_Suite\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -60,10 +60,27 @@ Name: "{group}\Desinstalar {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "Suíte desktop moderna, leve e 100% offline para PDFs"
 
 [Registry]
-; Menu de contexto "Abrir com DV-PDF Suite" para arquivos .pdf (sem alterar o leitor padrão do Windows)
-Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\DVPDFSuite"; ValueType: string; ValueName: ""; ValueData: "Abrir com {#MyAppName}"; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\DVPDFSuite"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: contextmenu
-Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\DVPDFSuite\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: contextmenu
+; Remove entrada legada exclusiva de .pdf (v2.0.0) para evitar duplicidade no menu
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\DVPDFSuite"; Flags: deletekey dontcreatekey
+
+; Submenu de contexto "Abrir com DV-PDF Suite" para PDFs e imagens (sem alterar o leitor padrão)
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Abrir com {#MyAppName}"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite"; ValueType: string; ValueName: "SubCommands"; ValueData: ""; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite"; ValueType: string; ValueName: "AppliesTo"; ValueData: "System.FileExtension:="".pdf"" OR System.FileExtension:="".png"" OR System.FileExtension:="".jpg"" OR System.FileExtension:="".jpeg"" OR System.FileExtension:="".webp"" OR System.FileExtension:="".bmp"" OR System.FileExtension:="".tif"" OR System.FileExtension:="".tiff"""; Tasks: contextmenu
+
+; Ação 1: Abrir todos os arquivos selecionados na mesma janela
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\01_same_instance"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Abrir juntos na mesma janela"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\01_same_instance"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\01_same_instance"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\01_same_instance\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --same-instance ""%1"""; Tasks: contextmenu
+
+; Ação 2: Abrir cada arquivo em uma janela separada
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\02_separate_instances"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Abrir em janelas separadas"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\02_separate_instances"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\02_separate_instances"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: contextmenu
+Root: HKA; Subkey: "Software\Classes\*\shell\DVPDFSuite\shell\02_separate_instances\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --new-window ""%1"""; Tasks: contextmenu
 
 ; Registro de App Paths para facilitar execução via Windows Run / Explorer
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#MyAppExeName}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName}"; Flags: uninsdeletekey

@@ -810,6 +810,25 @@ class ThumbnailGridView(QListView):
         super().wheelEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        mods = event.modifiers()
+        ctrl_shift = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+        if (mods & ctrl_shift) == ctrl_shift and event.key() in (
+            Qt.Key.Key_Left,
+            Qt.Key.Key_Right,
+            Qt.Key.Key_Up,
+            Qt.Key.Key_Down,
+        ):
+            rows = self.selected_rows()
+            if rows:
+                delta = (
+                    90
+                    if event.key() == Qt.Key.Key_Right
+                    else (-90 if event.key() == Qt.Key.Key_Left else 180)
+                )
+                self.rotate_requested.emit(rows, delta)
+            event.accept()
+            return
+
         if event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
             rows = self.selected_rows()
             if rows:
@@ -899,10 +918,14 @@ class ThumbnailGridView(QListView):
             act_preview.triggered.connect(lambda: self.preview_requested.emit(rows[0]))
             menu.addSeparator()
 
-            act_cw = menu.addAction(svg_icon("rotate_cw", p.text, 15), "Girar 90° horário (Ctrl+R)")
+            act_cw = menu.addAction(
+                svg_icon("rotate_cw", p.text, 15), "Girar 90° horário (Ctrl+Shift+→)"
+            )
             act_cw.triggered.connect(lambda: self.rotate_requested.emit(rows, 90))
 
-            act_ccw = menu.addAction(svg_icon("rotate_ccw", p.text, 15), "Girar 90° anti-horário")
+            act_ccw = menu.addAction(
+                svg_icon("rotate_ccw", p.text, 15), "Girar 90° anti-horário (Ctrl+Shift+←)"
+            )
             act_ccw.triggered.connect(lambda: self.rotate_requested.emit(rows, -90))
 
             act_dup = menu.addAction(svg_icon("copy", p.text, 15), "Duplicar selecionadas (Ctrl+D)")

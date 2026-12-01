@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from dv_pdf_suite.ui.icons.svg_icons import svg_icon
@@ -34,17 +35,22 @@ class SelectionActionBar(QFrame):
         self._badge.setObjectName("SelectionBadge")
         layout.addWidget(self._badge)
 
-        hint = QLabel("Ações rápidas:")
-        hint.setObjectName("MutedLabel")
-        layout.addWidget(hint)
+        self._hint = QLabel("Ações rápidas:")
+        self._hint.setObjectName("MutedLabel")
+        layout.addWidget(self._hint)
+        self._compact = False
 
         layout.addStretch()
 
-        self._rot_ccw_btn = self._make_btn("Girar -90°", "Girar selecionadas 90° anti-horário")
+        self._rot_ccw_btn = self._make_btn(
+            "Girar -90°", "Girar selecionadas 90° anti-horário (Ctrl+Shift+← ou Ctrl+Shift+R)"
+        )
         self._rot_ccw_btn.clicked.connect(self.rotate_ccw_requested.emit)
         layout.addWidget(self._rot_ccw_btn)
 
-        self._rot_cw_btn = self._make_btn("Girar 90°", "Girar selecionadas 90° horário (Ctrl+R)")
+        self._rot_cw_btn = self._make_btn(
+            "Girar 90°", "Girar selecionadas 90° horário (Ctrl+Shift+→ ou Ctrl+R)"
+        )
         self._rot_cw_btn.clicked.connect(self.rotate_cw_requested.emit)
         layout.addWidget(self._rot_cw_btn)
 
@@ -101,3 +107,25 @@ class SelectionActionBar(QFrame):
             return
         self._badge.setText("1 selecionada" if count == 1 else f"{count} selecionadas")
         self.show()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        compact = self.width() < 740
+        if compact == self._compact:
+            return
+        self._compact = compact
+        self._hint.setVisible(not compact)
+        if compact:
+            self._rot_ccw_btn.setText("")
+            self._rot_cw_btn.setText("")
+            self._dup_btn.setText("")
+            self._extract_btn.setText("Extrair")
+            self._images_btn.setText("")
+            self._del_btn.setText("")
+        else:
+            self._rot_ccw_btn.setText("Girar -90°")
+            self._rot_cw_btn.setText("Girar 90°")
+            self._dup_btn.setText("Duplicar")
+            self._extract_btn.setText("Extrair PDF")
+            self._images_btn.setText("Para Imagens")
+            self._del_btn.setText("Excluir")

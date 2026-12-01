@@ -47,7 +47,6 @@ EXCLUDES = [
     "PySide6.QtLocation",
     "PySide6.QtMultimedia",
     "PySide6.QtMultimediaWidgets",
-    "PySide6.QtNetwork",
     "PySide6.QtNetworkAuth",
     "PySide6.QtNfc",
     "PySide6.QtOpenGL",
@@ -85,7 +84,6 @@ EXCLUDES = [
 _DROP_BINARY_PREFIXES = (
     "qt6quick",
     "qt6qml",
-    "qt6network",
     "qt6pdf",
     "qt6virtualkeyboard",
     "qt6multimedia",

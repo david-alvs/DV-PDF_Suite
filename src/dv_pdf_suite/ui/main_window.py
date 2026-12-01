@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
+from PySide6.QtCore import QByteArray, QEvent, QPoint, Qt, QTimer
 from PySide6.QtGui import (
     QCloseEvent,
     QDragEnterEvent,
@@ -19,6 +19,7 @@ from PySide6.QtGui import (
     QShortcut,
 )
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -94,6 +95,12 @@ from dv_pdf_suite.ui.widgets import (
 )
 from dv_pdf_suite.utils.logger import get_logger
 from dv_pdf_suite.utils.settings import AppSettings
+from dv_pdf_suite.utils.win32_file_dialog import open_files_in_selection_order
+from dv_pdf_suite.utils.win32_window import (
+    enable_frameless_aero_snap,
+    handle_frameless_native_event,
+    set_dwm_dark_mode,
+)
 from dv_pdf_suite.workers import (
     ExportImagesWorker,
     ExportWorker,
@@ -171,6 +178,8 @@ class MainWindow(QMainWindow):
             ExportWorker | SplitWorker | ExportImagesWorker | PdfToolWorker | None
         ) = None
         self._progress_dialog: ExportProgressDialog | None = None
+        self._win32_snap_configured: bool = False
+        self._toolbar_tier: int = 0
 
         self.setWindowTitle(APP_NAME)
         self.setWindowFlags(
@@ -181,7 +190,7 @@ class MainWindow(QMainWindow):
             | Qt.WindowType.WindowMaximizeButtonHint
         )
         self.setWindowIcon(make_app_window_icon(self._theme.palette.accent))
-        self.setMinimumSize(960, 560)
+        self.setMinimumSize(600, 460)
         self.resize(1220, 760)
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
@@ -284,7 +293,9 @@ class MainWindow(QMainWindow):
 
     def _build_top_bar(self) -> QFrame:
         bar = _FramelessTitleBar(self)
+        self._title_bar = bar
         layout = QHBoxLayout(bar)
+        self._top_bar_layout = layout
         layout.setContentsMargins(12, 8, 8, 8)
         layout.setSpacing(8)
 
@@ -308,9 +319,9 @@ class MainWindow(QMainWindow):
         self._brand_lbl.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self._brand_lbl)
 
-        ver_badge = QLabel("v2.0")
-        ver_badge.setObjectName("VersionBadge")
-        layout.addWidget(ver_badge)
+        self._ver_badge = QLabel("v2.0")
+        self._ver_badge.setObjectName("VersionBadge")
+        layout.addWidget(self._ver_badge)
 
         layout.addSpacing(8)
 
@@ -558,6 +569,16 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+Z"), self, activated=self.redo)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=lambda: self._rotate_selected(90))
         QShortcut(QKeySequence("Ctrl+Shift+R"), self, activated=lambda: self._rotate_selected(-90))
+        QShortcut(
+            QKeySequence("Ctrl+Shift+Right"), self, activated=lambda: self._rotate_selected(90)
+        )
+        QShortcut(
+            QKeySequence("Ctrl+Shift+Left"), self, activated=lambda: self._rotate_selected(-90)
+        )
+        QShortcut(QKeySequence("Ctrl+Shift+Up"), self, activated=lambda: self._rotate_selected(180))
+        QShortcut(
+            QKeySequence("Ctrl+Shift+Down"), self, activated=lambda: self._rotate_selected(180)
+        )
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self._duplicate_selected)
         QShortcut(QKeySequence(Qt.Key.Key_Delete), self, activated=self._delete_selected)
         QShortcut(QKeySequence.StandardKey.SelectAll, self, activated=self._select_all)
@@ -599,6 +620,8 @@ class MainWindow(QMainWindow):
         self._selection_bar.apply_theme(palette)
         self._grid.apply_theme(palette)
         self._toast.apply_theme(palette)
+        if self._win32_snap_configured:
+            set_dwm_dark_mode(int(self.winId()), palette.is_dark)
 
     # --- Controles de Janela Frameless & Redimensionamento pelas Bordas ---
     def toggle_maximize_restore(self) -> None:
@@ -622,7 +645,75 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event: QEvent) -> None:
         super().showEvent(event)  # type: ignore[arg-type]
+        if not self._win32_snap_configured:
+            hwnd = int(self.winId())
+            self._win32_snap_configured = enable_frameless_aero_snap(hwnd)
+            if self._win32_snap_configured:
+                set_dwm_dark_mode(hwnd, self._theme.palette.is_dark)
         self._update_maximize_icon()
+        self._update_responsive_toolbar()
+
+    def _is_title_bar_caption_point(self, lx: float, ly: float) -> bool:
+        """Retorna True se a posição lógica estiver na área livre da barra superior."""
+        if not hasattr(self, "_title_bar"):
+            return False
+        pt_win = QPoint(round(lx), round(ly))
+        pt_bar = self._title_bar.mapFrom(self, pt_win)
+        if not self._title_bar.rect().contains(pt_bar):
+            return False
+        child = self._title_bar.childAt(pt_bar)
+        while child is not None and child is not self._title_bar:
+            if isinstance(child, (QAbstractButton, QSlider)):
+                return False
+            child = child.parentWidget()
+        return True
+
+    def nativeEvent(self, eventType: QByteArray | bytes, message: int) -> tuple[bool, int]:
+        raw_type = bytes(eventType) if isinstance(eventType, QByteArray) else eventType
+        handled = handle_frameless_native_event(
+            raw_type,
+            message,
+            dpr=float(self.devicePixelRatioF()),
+            resize_border_px=_RESIZE_BORDER_PX,
+            is_caption_point=self._is_title_bar_caption_point,
+        )
+        if handled is not None:
+            return handled
+        return super().nativeEvent(eventType, message)
+
+    def _update_responsive_toolbar(self) -> None:
+        """Adapta a barra superior para dividir a tela (Win+Setas) sem cortar botões."""
+        if not hasattr(self, "_title_bar"):
+            return
+        w = self.width()
+        tier = 2 if w < 860 else (1 if w < 1020 else 0)
+        if tier == self._toolbar_tier:
+            return
+        self._toolbar_tier = tier
+
+        self._ver_badge.setVisible(tier == 0)
+        self._brand_lbl.setVisible(tier == 0)
+
+        if tier == 2:
+            self._top_bar_layout.setSpacing(4)
+            self._add_btn.setText("")
+            self._select_menu_btn.setText("")
+            self._select_menu_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            self._split_btn.setText("")
+            self._images_btn.setText("")
+            self._tools_menu_btn.setText("")
+            self._tools_menu_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            self._save_btn.setText("Salvar")
+        else:
+            self._top_bar_layout.setSpacing(6 if tier == 1 else 8)
+            self._add_btn.setText("Adicionar")
+            self._select_menu_btn.setText("Selecionar  ")
+            self._select_menu_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self._split_btn.setText("Dividir")
+            self._images_btn.setText("Imagens")
+            self._tools_menu_btn.setText("Ferramentas  ")
+            self._tools_menu_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self._save_btn.setText("Salvar PDF")
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -631,6 +722,7 @@ class MainWindow(QMainWindow):
             and bool(self._shell.property("windowMaximized")) != self.isMaximized()
         ):
             self._update_maximize_icon()
+        self._update_responsive_toolbar()
         if hasattr(self, "_toast"):
             self._toast.reposition()
 
@@ -714,19 +806,30 @@ class MainWindow(QMainWindow):
     def _reset_status_message(self) -> None:
         self._status_lbl.setText("Pronto (100% Offline)")
 
-    # --- Importação de Arquivos (Botão e Drag & Drop) ---
+    # --- Importação de Arquivos (Botão, IPC e Drag & Drop) ---
     def open_files_dialog(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(
+        files = open_files_in_selection_order(
             self,
             "Adicionar PDFs ou Imagens",
             self._settings.last_directory,
-            "Documentos e Imagens (*.pdf *.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff);;"
-            "Arquivos PDF (*.pdf);;"
-            "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)",
+            [
+                ("Documentos e Imagens", "*.pdf;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tif;*.tiff"),
+                ("Arquivos PDF", "*.pdf"),
+                ("Imagens", "*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tif;*.tiff"),
+            ],
         )
         if files:
             self._settings.last_directory = Path(files[0])
             self.import_files([Path(f) for f in files])
+
+    def receive_external_files(self, paths: list[Path]) -> None:
+        """Recebe arquivos enviados por outra instância (--same-instance) e foca a janela."""
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        if paths:
+            self.import_files(paths)
 
     def import_files(self, paths: list[Path], insert_at: int | None = None) -> None:
         """Importa múltiplos PDFs/imagens em background com progresso real etapa a etapa."""
