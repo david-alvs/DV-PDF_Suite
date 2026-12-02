@@ -222,6 +222,20 @@ def build_stylesheet(p: ThemePalette) -> str:
         border-radius: 6px;
     }}
 
+    QPushButton#UpdatePillButton {{
+        background-color: {p.accent_soft};
+        color: {p.accent};
+        border: 1px solid {p.accent};
+        border-radius: 10px;
+        padding: 2px 10px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QPushButton#UpdatePillButton:hover {{
+        background-color: {p.accent};
+        color: #FFFFFF;
+    }}
+
     QLabel#SectionHeading {{
         font-size: 11px;
         font-weight: 700;

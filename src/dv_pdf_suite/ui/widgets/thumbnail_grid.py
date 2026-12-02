@@ -50,6 +50,7 @@ from dv_pdf_suite.models.document import PageItem
 from dv_pdf_suite.models.workspace import DocumentWorkspace
 from dv_pdf_suite.ui.icons.svg_icons import render_svg_pixmap, svg_icon
 from dv_pdf_suite.ui.themes.theme_manager import ThemePalette
+from dv_pdf_suite.utils.natural_sort import sort_explorer_batch
 from dv_pdf_suite.workers.thumbnail_worker import ThumbnailManager
 
 PAGE_MIME_TYPE = "application/x-dv-pdf-suite-pages"
@@ -894,7 +895,9 @@ class ThumbnailGridView(QListView):
                 target = index.row() if drop_pos.x() < rect.center().x() else index.row() + 1
             else:
                 target = self._model.rowCount()
-            paths = [Path(u.toLocalFile()) for u in mime.urls() if u.isLocalFile()]
+            paths = sort_explorer_batch(
+                [Path(u.toLocalFile()) for u in mime.urls() if u.isLocalFile()]
+            )
             if paths:
                 self.external_files_dropped.emit(paths, target)
                 event.acceptProposedAction()

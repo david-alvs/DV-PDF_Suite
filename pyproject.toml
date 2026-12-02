@@ -1,6 +1,6 @@
 [project]
 name = "dv-pdf-suite"
-version = "2.0.0"
+version = "2.1.0"
 description = "Suíte desktop moderna, leve e ágil para visualização, organização, edição e manipulação avançada de PDFs."
 readme = "README.md"
 license = { file = "LICENSE" }

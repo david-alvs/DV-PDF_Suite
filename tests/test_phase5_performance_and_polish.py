@@ -167,8 +167,8 @@ def test_ui_520_pages_grid_scroll_and_startup_speed(qtbot, tmp_path: Path) -> No
 
 
 def test_shortcuts_about_dialog_and_svg_cache(qtbot) -> None:
-    """Valida diálogos Sobre/Atalhos (v2.0.0), cache de SVGs e novos atalhos de produtividade."""
-    assert __version__ == "2.0.0"
+    """Valida diálogos Sobre/Atalhos, cache de SVGs e novos atalhos de produtividade."""
+    assert tuple(int(p) for p in __version__.split(".")[:2]) >= (2, 0)
 
     clear_icon_cache()
     pix1 = render_svg_pixmap("keyboard", "#E11D48", size=18)

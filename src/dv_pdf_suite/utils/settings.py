@@ -19,8 +19,16 @@ class ThemeMode(StrEnum):
 class AppSettings:
     """Wrapper tipado sobre QSettings para preferências do DV-PDF Suite."""
 
-    def __init__(self) -> None:
-        self._settings = QSettings("DavidAlves", "DV-PDF-Suite")
+    def __init__(self, storage: QSettings | None = None) -> None:
+        self._settings = storage if storage is not None else QSettings("DavidAlves", "DV-PDF-Suite")
+
+    @staticmethod
+    def _to_bool(raw: object, default: bool = False) -> bool:
+        if isinstance(raw, bool):
+            return raw
+        if raw is None:
+            return default
+        return str(raw).strip().lower() in ("true", "1", "yes")
 
     @property
     def theme_mode(self) -> ThemeMode:
@@ -48,10 +56,7 @@ class AppSettings:
 
     @property
     def sidebar_visible(self) -> bool:
-        raw = self._settings.value("ui/sidebar_visible", True)
-        if isinstance(raw, bool):
-            return raw
-        return str(raw).lower() in ("true", "1", "yes")
+        return self._to_bool(self._settings.value("ui/sidebar_visible", True), default=True)
 
     @sidebar_visible.setter
     def sidebar_visible(self, visible: bool) -> None:
@@ -79,3 +84,40 @@ class AppSettings:
     @window_geometry.setter
     def window_geometry(self, geometry: QByteArray) -> None:
         self._settings.setValue("window/geometry", geometry)
+
+    # --- Atualizações e Tela de Novidades ---
+    @property
+    def last_seen_version(self) -> str:
+        return str(self._settings.value("updates/last_seen_version", "") or "").strip()
+
+    @last_seen_version.setter
+    def last_seen_version(self, version: str) -> None:
+        self._settings.setValue("updates/last_seen_version", version.strip())
+
+    @property
+    def auto_check_updates(self) -> bool:
+        return self._to_bool(self._settings.value("updates/auto_check", True), default=True)
+
+    @auto_check_updates.setter
+    def auto_check_updates(self, enabled: bool) -> None:
+        self._settings.setValue("updates/auto_check", bool(enabled))
+
+    @property
+    def last_update_check_ts(self) -> float:
+        raw = self._settings.value("updates/last_check_ts", 0.0)
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return 0.0
+
+    @last_update_check_ts.setter
+    def last_update_check_ts(self, timestamp: float) -> None:
+        self._settings.setValue("updates/last_check_ts", float(timestamp))
+
+    @property
+    def skipped_update_version(self) -> str:
+        return str(self._settings.value("updates/skipped_version", "") or "").strip()
+
+    @skipped_update_version.setter
+    def skipped_update_version(self, version: str) -> None:
+        self._settings.setValue("updates/skipped_version", version.strip())

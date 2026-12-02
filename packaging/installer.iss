@@ -2,7 +2,7 @@
 ; Empacota o build rápido (onedir) com compressão LZMA2 ultra.
 
 #define MyAppName "DV-PDF Suite"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "David Alves"
 #define MyAppURL "https://github.com/david-alvs/DV-PDF_Suite"
 #define MyAppExeName "DV-PDF_Suite.exe"

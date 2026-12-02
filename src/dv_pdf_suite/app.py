@@ -19,9 +19,11 @@ from dv_pdf_suite.ui.themes import ThemeManager
 from dv_pdf_suite.utils import (
     AppSettings,
     SingleInstanceBridge,
+    mark_patch_boot_healthy,
     parse_cli_args,
     register_context_menu,
     setup_logging,
+    sort_explorer_batch,
     unregister_context_menu,
 )
 
@@ -99,13 +101,17 @@ def run(argv: list[str] | None = None) -> int:
         window.showMaximized()
         window.raise_()
         window.activateWindow()
+        mark_patch_boot_healthy()
 
         def _deliver_initial_batch() -> None:
             buffered = bridge.mark_receiver_ready()
             bridge.files_received.connect(window.receive_external_files)
             combined = [*initial_files, *buffered]
+            if cli.same_instance and len(combined) > 1:
+                combined = sort_explorer_batch(combined)
             if combined:
                 window.import_files(combined)
+            window.schedule_startup_checks()
 
         # Em abertura simultânea pelo Explorer (--same-instance), aguarda breve janela
         # para agrupar todos os arquivos selecionados em um único lote de importação
