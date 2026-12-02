@@ -36,7 +36,9 @@ jobs:
   build-and-release:
     name: Windows x64 — Testes, Build & Release
     runs-on: windows-latest
-    shell: pwsh
+    defaults:
+      run:
+        shell: pwsh
 
     steps:
       - name: Checkout do repositório
@@ -123,7 +125,7 @@ jobs:
           retention-days: 14
 
       - name: Publicar GitHub Release automaticamente
-        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true || inputs.publish_release == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
