@@ -6,6 +6,7 @@ from dv_pdf_suite.workers.import_worker import ImportBatchResult, ImportWorker
 from dv_pdf_suite.workers.split_worker import SplitWorker
 from dv_pdf_suite.workers.thumbnail_worker import ThumbnailManager
 from dv_pdf_suite.workers.tool_worker import PdfToolWorker
+from dv_pdf_suite.workers.update_worker import UpdateCheckWorker, UpdateDownloadWorker
 
 __all__ = [
     "ExportImagesWorker",
@@ -15,4 +16,6 @@ __all__ = [
     "PdfToolWorker",
     "SplitWorker",
     "ThumbnailManager",
+    "UpdateCheckWorker",
+    "UpdateDownloadWorker",
 ]

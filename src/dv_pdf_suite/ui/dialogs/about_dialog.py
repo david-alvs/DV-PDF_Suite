@@ -2,23 +2,44 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from dv_pdf_suite import APP_AUTHOR, APP_GITHUB, APP_NAME, APP_REPO_URL, __version__
 from dv_pdf_suite.ui.dialogs.modern_dialog import FramelessDialogBase
 from dv_pdf_suite.ui.dialogs.shortcuts_dialog import ShortcutsDialog
+from dv_pdf_suite.ui.dialogs.whats_new_dialog import WhatsNewDialog
 from dv_pdf_suite.ui.icons.svg_icons import make_app_logo_pixmap, svg_icon
 from dv_pdf_suite.ui.themes.theme_manager import ThemePalette
+from dv_pdf_suite.utils.settings import AppSettings
 
 
 class AboutDialog(FramelessDialogBase):
-    """Exibe informações do projeto, versão, autor, motor e atalhos."""
+    """Exibe informações do projeto, versão, novidades, atualizações, autor e atalhos."""
 
-    def __init__(self, palette: ThemePalette, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        palette: ThemePalette,
+        parent: QWidget | None = None,
+        *,
+        settings: AppSettings | None = None,
+        on_check_updates: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(title=f"Sobre — {APP_NAME}", palette=palette, parent=parent)
         self._palette = palette
-        self.setFixedWidth(460)
+        self._settings = settings
+        self._on_check_updates = on_check_updates
+        self.setFixedWidth(490)
 
         top = QHBoxLayout()
         top.setSpacing(14)
@@ -82,13 +103,36 @@ class AboutDialog(FramelessDialogBase):
         info_layout.addWidget(credits)
         self.body_layout.addWidget(info_card)
 
+        if settings is not None:
+            auto_chk = QCheckBox("Verificar atualizações automaticamente ao abrir (GitHub)")
+            auto_chk.setChecked(settings.auto_check_updates)
+            auto_chk.toggled.connect(self._on_auto_updates_toggled)
+            self.body_layout.addWidget(auto_chk)
+
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(6)
+
         shortcuts_btn = QPushButton("Atalhos (F1)")
         shortcuts_btn.setObjectName("GhostButton")
-        shortcuts_btn.setIcon(svg_icon("keyboard", palette.text, size=15))
+        shortcuts_btn.setIcon(svg_icon("keyboard", palette.text, size=14))
         shortcuts_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         shortcuts_btn.clicked.connect(self._open_shortcuts)
         btn_row.addWidget(shortcuts_btn)
+
+        whats_new_btn = QPushButton("Novidades")
+        whats_new_btn.setObjectName("GhostButton")
+        whats_new_btn.setIcon(svg_icon("sparkles", palette.accent, size=14))
+        whats_new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        whats_new_btn.clicked.connect(self._open_whats_new)
+        btn_row.addWidget(whats_new_btn)
+
+        if on_check_updates is not None:
+            updates_btn = QPushButton("Atualizações")
+            updates_btn.setObjectName("GhostButton")
+            updates_btn.setIcon(svg_icon("refresh_cw", palette.text, size=14))
+            updates_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            updates_btn.clicked.connect(self._trigger_update_check)
+            btn_row.addWidget(updates_btn)
 
         btn_row.addStretch()
         close_btn = QPushButton("Fechar")
@@ -98,5 +142,18 @@ class AboutDialog(FramelessDialogBase):
         btn_row.addWidget(close_btn)
         self.body_layout.addLayout(btn_row)
 
+    def _on_auto_updates_toggled(self, checked: bool) -> None:
+        if self._settings is not None:
+            self._settings.auto_check_updates = checked
+
     def _open_shortcuts(self) -> None:
         ShortcutsDialog(self._palette, parent=self).exec()
+
+    def _open_whats_new(self) -> None:
+        WhatsNewDialog(self._palette, parent=self).exec()
+
+    def _trigger_update_check(self) -> None:
+        cb = self._on_check_updates
+        self.accept()
+        if cb is not None:
+            cb()

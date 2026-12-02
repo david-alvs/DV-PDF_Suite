@@ -18,7 +18,9 @@ from dv_pdf_suite.ui.dialogs.protect_dialog import ProtectDialog
 from dv_pdf_suite.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from dv_pdf_suite.ui.dialogs.splash_screen import SplashScreen
 from dv_pdf_suite.ui.dialogs.split_dialog import SplitDialog
+from dv_pdf_suite.ui.dialogs.update_dialog import UpdateDialog
 from dv_pdf_suite.ui.dialogs.watermark_dialog import WatermarkDialog
+from dv_pdf_suite.ui.dialogs.whats_new_dialog import WhatsNewDialog
 
 __all__ = [
     "AboutDialog",
@@ -37,5 +39,7 @@ __all__ = [
     "ShortcutsDialog",
     "SplashScreen",
     "SplitDialog",
+    "UpdateDialog",
     "WatermarkDialog",
+    "WhatsNewDialog",
 ]

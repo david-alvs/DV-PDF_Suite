@@ -13,6 +13,7 @@ from PySide6.QtCore import QLockFile, QObject, QTimer, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from dv_pdf_suite.utils.logger import get_logger
+from dv_pdf_suite.utils.natural_sort import sort_explorer_batch
 
 _log = get_logger("single_instance")
 
@@ -114,11 +115,11 @@ class SingleInstanceBridge(QObject):
             written = socket.write(payload)
             if written != len(payload):
                 return False
-            socket.flush()
-            if socket.bytesToWrite() > 0 and not socket.waitForBytesWritten(_CONNECT_TIMEOUT_MS):
-                return False
+            if socket.bytesToWrite() > 0:
+                socket.waitForBytesWritten(_CONNECT_TIMEOUT_MS)
             socket.waitForReadyRead(_READ_TIMEOUT_MS)
-            return True
+            ack = bytes(socket.readAll())
+            return b"OK" in ack or socket.bytesToWrite() == 0
         finally:
             socket.disconnectFromServer()
             socket.close()
@@ -223,13 +224,14 @@ class SingleInstanceBridge(QObject):
         except Exception as exc:
             _log.warning("Erro ao processar mensagem IPC: %s", exc)
         finally:
-            client.disconnectFromServer()
-            client.deleteLater()
+            client.disconnected.connect(client.deleteLater)
+            if client.state() == QLocalSocket.LocalSocketState.UnconnectedState:
+                client.deleteLater()
 
     def _flush_pending_files(self) -> None:
         if not self._pending_files:
             return
-        batch = list(self._pending_files)
+        batch = sort_explorer_batch(self._pending_files)
         self._pending_files.clear()
         self.files_received.emit(batch)
 

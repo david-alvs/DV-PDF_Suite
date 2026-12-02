@@ -3,7 +3,7 @@
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
 **Última atualização:** 01/12/2026  
-**Fase atual:** **v2.0.1 — Melhorias de UX & Integração Windows CONCLUÍDAS!** (Preview com rolagem contínua, rotação com `Ctrl+Shift+Setas`, Aero Snap `Win+Setas`, preservação da ordem de seleção no Windows, abertura na mesma instância via IPC e menu de contexto para PDF + Imagens) → Aguardando aprovação da proposta de **Verificador de Atualizações via GitHub + Tela de Novidades**.
+**Fase atual:** **v2.1.0 COMPLETA — Atualização Híbrida GitHub (Patch `.zip` + Instalador), Tela de Novidades & Melhorias de UX CONCLUÍDAS!** (Preview contínuo, `Ctrl+Shift+Setas`, Aero Snap `Win+Setas`, ordem de seleção + ordenação natural Windows, menu de contexto PDF+Imagens com Mesma Janela/Separadas, atualizador híbrido SHA-256 com rollback automático e `WhatsNewDialog`) → Prontos para build/release v2.1.0 no GitHub e **Fase 6 (Busca de Texto, Assinatura Visual, Recorte & OCR)**.
 
 ---
 
@@ -106,6 +106,21 @@
 - [x] **Testes Automatizados (`tests/test_ux_improvements.py`):**
   - **50 testes passando** + `uv run ruff check .` e `uv run ruff format --check .` limpos.
 
+### v2.1.0 — Atualização Híbrida via GitHub, Tela de Novidades & Ordenação Natural Windows
+- [x] **Ordenação Natural Windows no Drag & Drop e Lotes IPC (`src/dv_pdf_suite/utils/natural_sort.py`, `single_instance.py`, `app.py`, `main_window.py`, `thumbnail_grid.py`):**
+  - Usa `StrCmpLogicalW` (Win32) / chave natural multiplataforma em `sort_explorer_batch(...)`, eliminando a rotação cíclica do Explorer no Drag & Drop e a corrida de processos paralelos no menu de contexto `--same-instance`.
+- [x] **Motor de Atualização Híbrida via GitHub Releases (`src/dv_pdf_suite/utils/updater.py`, `workers/update_worker.py`, `main.py`):**
+  - **Estratégia Híbrida (amigável a antivírus corporativo):** quando só código Python muda e `base_binary_version >= min_base_version`, baixa patch leve `dv_pdf_suite_patch_vX.Y.Z.zip` (~148 KB), valida **SHA-256**, grava em `%LOCALAPPDATA%\DV-PDF Suite\updates\` e reinicia o mesmo `.exe` já aprovado pelo antivírus. Quando mudam DLLs/dependências/instalador, baixa `DV-PDF_Suite_Setup_vX.Y.Z.exe` com aviso amigável e abre o assistente normal do Inno Setup.
+  - **Bootstrapper com Rollback Automático (`main.py`):** `_ZipPatchMetaFinder` em `sys.meta_path[0]` (sobrepõe `PyiFrozenImporter`), verificação de `pending_boot.flag` e `mark_patch_boot_healthy()`, com retorno automático à versão base se um patch falhar ao iniciar e limpeza automática se um instalador mais novo for instalado.
+- [x] **Tela "Novidades da Versão" & Badge Discreto (`src/dv_pdf_suite/changelog.py`, `ui/dialogs/whats_new_dialog.py`, `ui/dialogs/update_dialog.py`, `ui/dialogs/about_dialog.py`, `ui/main_window.py`, `ui/themes/theme_manager.py`, `utils/settings.py`):**
+  - `WhatsNewDialog` exibido na primeira abertura tanto em instalação nova quanto após atualizar (e acessível em **Sobre → Novidades**).
+  - Checagem automática silenciosa ao abrir (1x a cada 24h, configurável em **Sobre**) exibindo um *pill* discreto **`Nova versão vX.Y.Z`** no canto da barra inferior + diálogo `UpdateDialog` com notas Markdown e progresso real.
+- [x] **Automação de Build & Release (`packaging/build_windows.py`, `installer.iss`, `version_info.txt`, `pyproject.toml`, `__init__.py`):**
+  - Versão elevada para **`2.1.0`** em todo o projeto.
+  - `packaging/build_windows.py` agora gera automaticamente `dv_pdf_suite_patch_v2.1.0.zip`, `update_manifest.json` e `SHA256SUMS.txt` (incluindo modo ultrarrápido `--mode patch` em `<1s`).
+- [x] **Testes Automatizados (`tests/test_updater_and_natural_order.py`):**
+  - **54 testes passando** + `uv run ruff check .` e `uv run ruff format --check .` limpos.
+
 ---
 
 ## 2. Decisões Arquiteturais e de Produto Registradas
@@ -126,9 +141,8 @@
 
 Ao retomar o trabalho (neste ou em um novo chat):
 
-1. **Aprovação e implementação do Verificador de Atualizações via GitHub + Tela de Novidades ("O que mudou")** (proposta enviada ao usuário).
-2. **Rebuild do instalador Windows** (`uv run python packaging/build_windows.py`) após consolidar as melhorias / nova versão.
-3. **Fase 6 — Recursos Avançados (v2.1+):**
+1. **Build final da Release v2.1.0:** rodar `uv run python packaging/build_windows.py` para gerar `DV-PDF_Suite_Setup_v2.1.0.exe`, `dv_pdf_suite_patch_v2.1.0.zip`, `update_manifest.json` e `SHA256SUMS.txt` prontos para publicar na GitHub Release `v2.1.0`.
+2. **Fase 6 — Recursos Avançados (v2.2+):**
    - Busca de texto dentro dos documentos carregados com destaque e salto direto para a página (RF-10.1);
    - Assinatura visual (PNG transparente / desenho livre) e carimbos rápidos (RF-10.2);
    - Recorte visual de margens (*Crop*) e comparação visual lado a lado (RF-10.4);

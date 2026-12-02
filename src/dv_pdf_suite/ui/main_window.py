@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QEvent, QPoint, Qt, QTimer
@@ -34,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dv_pdf_suite import APP_NAME
+from dv_pdf_suite import APP_NAME, __version__
 from dv_pdf_suite.core.exceptions import (
     CorruptedPdfError,
     InvalidPasswordError,
@@ -78,7 +79,9 @@ from dv_pdf_suite.ui.dialogs import (
     ProtectDialog,
     ShortcutsDialog,
     SplitDialog,
+    UpdateDialog,
     WatermarkDialog,
+    WhatsNewDialog,
 )
 from dv_pdf_suite.ui.icons.svg_icons import (
     make_app_logo_pixmap,
@@ -94,7 +97,13 @@ from dv_pdf_suite.ui.widgets import (
     ToastNotification,
 )
 from dv_pdf_suite.utils.logger import get_logger
+from dv_pdf_suite.utils.natural_sort import sort_explorer_batch
 from dv_pdf_suite.utils.settings import AppSettings
+from dv_pdf_suite.utils.updater import (
+    UPDATE_CHECK_INTERVAL_SECONDS,
+    UpdateCheckResult,
+    UpdateInfo,
+)
 from dv_pdf_suite.utils.win32_file_dialog import open_files_in_selection_order
 from dv_pdf_suite.utils.win32_window import (
     enable_frameless_aero_snap,
@@ -109,6 +118,7 @@ from dv_pdf_suite.workers import (
     PdfToolWorker,
     SplitWorker,
     ThumbnailManager,
+    UpdateCheckWorker,
 )
 
 _log = get_logger("main_window")
@@ -180,6 +190,9 @@ class MainWindow(QMainWindow):
         self._progress_dialog: ExportProgressDialog | None = None
         self._win32_snap_configured: bool = False
         self._toolbar_tier: int = 0
+        self._available_update: UpdateInfo | None = None
+        self._update_check_worker: UpdateCheckWorker | None = None
+        self._manual_update_check: bool = False
 
         self.setWindowTitle(APP_NAME)
         self.setWindowFlags(
@@ -319,7 +332,7 @@ class MainWindow(QMainWindow):
         self._brand_lbl.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self._brand_lbl)
 
-        self._ver_badge = QLabel("v2.0")
+        self._ver_badge = QLabel(f"v{'.'.join(__version__.split('.')[:2])}")
         self._ver_badge.setObjectName("VersionBadge")
         layout.addWidget(self._ver_badge)
 
@@ -481,6 +494,14 @@ class MainWindow(QMainWindow):
         self._status_lbl.setObjectName("MutedLabel")
         layout.addWidget(self._status_lbl, stretch=1)
 
+        self._update_pill_btn = QPushButton()
+        self._update_pill_btn.setObjectName("UpdatePillButton")
+        self._update_pill_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._update_pill_btn.setToolTip("Clique para ver as novidades e baixar a nova versão")
+        self._update_pill_btn.setVisible(False)
+        self._update_pill_btn.clicked.connect(self._open_update_dialog)
+        layout.addWidget(self._update_pill_btn)
+
         zoom_lbl = QLabel("Miniaturas")
         zoom_lbl.setObjectName("MutedLabel")
         layout.addWidget(zoom_lbl)
@@ -611,6 +632,9 @@ class MainWindow(QMainWindow):
         self._save_btn.setIcon(svg_icon("save", "#FFFFFF", size=15, stroke_width=2.1))
         self._min_btn.setIcon(svg_icon("win_minimize", palette.text_muted, size=14))
         self._close_btn.setIcon(svg_icon("x", palette.text_muted, size=14))
+        self._update_pill_btn.setIcon(
+            svg_icon("download", palette.accent, size=12, stroke_width=2.2)
+        )
         self._update_maximize_icon()
 
         self._rebuild_select_menu(palette)
@@ -1811,10 +1835,118 @@ class MainWindow(QMainWindow):
         self._zoom_slider.setValue(170)
 
     def _open_about(self) -> None:
-        AboutDialog(self._theme.palette, parent=self).exec()
+        AboutDialog(
+            self._theme.palette,
+            parent=self,
+            settings=self._settings,
+            on_check_updates=lambda: self.check_for_updates_async(interactive=True),
+        ).exec()
 
     def _open_shortcuts(self) -> None:
         ShortcutsDialog(self._theme.palette, parent=self).exec()
+
+    # --- Tela de Novidades e Verificação de Atualizações (GitHub Releases) ---
+    def schedule_startup_checks(self) -> None:
+        """Exibe novidades na primeira abertura da versão e agenda checagem silenciosa."""
+        last_seen = self._settings.last_seen_version
+        if last_seen != __version__:
+            is_first_install = not last_seen
+            self._settings.last_seen_version = __version__
+            QTimer.singleShot(
+                180,
+                lambda first=is_first_install: self.show_whats_new_dialog(is_first_install=first),
+            )
+
+        QTimer.singleShot(1400, self._maybe_auto_check_updates)
+
+    def show_whats_new_dialog(self, *, is_first_install: bool = False) -> None:
+        """Abre a tela moderna 'Novidades da versão'."""
+        WhatsNewDialog(
+            self._theme.palette,
+            version=__version__,
+            is_first_install=is_first_install,
+            parent=self,
+        ).exec()
+
+    def _maybe_auto_check_updates(self) -> None:
+        if not self._settings.auto_check_updates:
+            return
+        elapsed = time.time() - self._settings.last_update_check_ts
+        if self._settings.last_update_check_ts > 0 and elapsed < UPDATE_CHECK_INTERVAL_SECONDS:
+            return
+        self.check_for_updates_async(interactive=False)
+
+    def check_for_updates_async(self, *, interactive: bool = True) -> None:
+        """Verifica atualizações no GitHub em segundo plano sem travar a interface."""
+        if self._update_check_worker is not None and self._update_check_worker.isRunning():
+            if interactive:
+                self._show_status("Verificando atualizações no GitHub...")
+            return
+
+        self._manual_update_check = interactive
+        if interactive:
+            self._show_status("Verificando atualizações no GitHub...")
+
+        worker = UpdateCheckWorker(timeout=6.0, parent=self)
+        worker.checked.connect(self._on_update_checked)
+        worker.failed.connect(self._on_update_check_failed)
+        worker.finished.connect(self._cleanup_update_check_worker)
+        self._update_check_worker = worker
+        worker.start()
+
+    def _on_update_checked(self, result: UpdateCheckResult) -> None:
+        self._settings.last_update_check_ts = time.time()
+        interactive = self._manual_update_check
+
+        if result.update_available and result.info is not None:
+            self._available_update = result.info
+            skipped = self._settings.skipped_update_version
+            if interactive or skipped != result.info.version:
+                self._set_update_badge(result.info)
+            if interactive:
+                self._open_update_dialog()
+            return
+
+        self._available_update = None
+        self._update_pill_btn.setVisible(False)
+        if interactive:
+            self._toast.show_toast(
+                title="Você já está atualizado!",
+                message=f"{APP_NAME} v{__version__} é a versão mais recente.",
+                tone="success",
+                duration_ms=4200,
+            )
+
+    def _on_update_check_failed(self, error_msg: str) -> None:
+        _log.debug("Checagem de atualização não concluída: %s", error_msg)
+        if self._manual_update_check:
+            self._toast.show_toast(
+                title="Não foi possível verificar atualizações",
+                message=error_msg,
+                tone="warning",
+                duration_ms=5000,
+            )
+
+    def _cleanup_update_check_worker(self) -> None:
+        if self._update_check_worker is not None:
+            self._update_check_worker.deleteLater()
+            self._update_check_worker = None
+
+    def _set_update_badge(self, info: UpdateInfo) -> None:
+        self._update_pill_btn.setText(f"Nova versão v{info.version}")
+        self._update_pill_btn.setVisible(True)
+
+    def _open_update_dialog(self) -> None:
+        if self._available_update is None:
+            return
+        info = self._available_update
+        dlg = UpdateDialog(info, self._theme.palette, parent=self)
+        dlg.exec()
+        if dlg.skip_requested:
+            self._settings.skipped_update_version = info.version
+            self._update_pill_btn.setVisible(False)
+        elif dlg.restart_requested or dlg.installer_launched:
+            self.close()
 
     # --- Drag & Drop na Janela Principal ---
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
@@ -1831,7 +1963,9 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event: QDropEvent) -> None:
         self._empty_state.set_drag_active(False)
         if event.mimeData().hasUrls():
-            paths = [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
+            paths = sort_explorer_batch(
+                [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
+            )
             if paths:
                 self.import_files(paths)
                 event.acceptProposedAction()
@@ -1858,6 +1992,8 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
 
+        if self._update_check_worker is not None and self._update_check_worker.isRunning():
+            self._update_check_worker.wait(500)
         self._settings.window_geometry = self.saveGeometry()
         self._thumbnails.shutdown()
         super().closeEvent(event)
