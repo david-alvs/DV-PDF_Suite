@@ -73,7 +73,7 @@ def build_patch_and_manifest(
     installer_path: Path | None = None,
 ) -> tuple[Path, Path, Path]:
     """Gera patch leve .zip (só código Python), update_manifest.json e SHA256SUMS.txt."""
-    from dv_pdf_suite import __version__
+    from dv_pdf_suite import MIN_BASE_BINARY_VERSION, __version__
     from dv_pdf_suite.changelog import format_release_notes_markdown
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)
@@ -97,7 +97,7 @@ def build_patch_and_manifest(
 
     manifest: dict[str, object] = {
         "version": __version__,
-        "min_base_version": min_base_version or __version__,
+        "min_base_version": min_base_version or MIN_BASE_BINARY_VERSION,
         "force_installer": bool(force_installer),
         "release_notes": format_release_notes_markdown(__version__),
         "patch": {
@@ -222,8 +222,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--min-base-version",
-        default="2.1.0",
-        help="Versão mínima do binário base compatível com o patch .zip (padrão: 2.1.0).",
+        default=None,
+        help="Versão mínima da base compatível com patch .zip (padrão: MIN_BASE_BINARY_VERSION).",
     )
     parser.add_argument(
         "--force-installer",

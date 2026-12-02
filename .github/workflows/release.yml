@@ -1,0 +1,163 @@
+name: Build & Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Modo de build (installer = Setup .exe + patch .zip; patch = somente patch .zip)"
+        required: true
+        default: "installer"
+        type: choice
+        options:
+          - installer
+          - patch
+      force_installer:
+        description: "Exigir instalador completo nesta release (quando mudar DLLs/dependências)"
+        required: false
+        default: false
+        type: boolean
+      publish_release:
+        description: "Publicar/atualizar GitHub Release automaticamente (usa tag v<__version__>)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Windows x64 — Testes, Build & Release
+    runs-on: windows-latest
+    shell: pwsh
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sincronizar ambiente Python 3.12
+        run: uv sync --frozen
+
+      - name: Verificar lint e formatação (Ruff)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Executar suíte completa de testes (pytest)
+        run: uv run pytest -q
+
+      - name: Validar versão da tag vs __version__
+        id: meta
+        run: |
+          $env:PYTHONPATH = "src"
+          $appVer = (uv run python -c "from dv_pdf_suite import __version__; print(__version__)").Trim()
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v$appVer" }
+
+          if ("${{ github.ref_type }}" -eq "tag" -and $tag -ne "v$appVer") {
+            throw "Tag '$tag' não corresponde a __version__ ('$appVer') em src/dv_pdf_suite/__init__.py."
+          }
+
+          "version=$appVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Versão validada: $appVer (tag: $tag)"
+
+      - name: Garantir Inno Setup 6 disponível
+        if: ${{ github.event_name == 'push' || inputs.mode == 'installer' }}
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not $iscc -and -not (Test-Path $defaultPath)) {
+            choco install innosetup --no-progress -y
+          } else {
+            Write-Host "Inno Setup 6 encontrado no runner."
+          }
+
+      - name: Compilar instalador, patch .zip e update_manifest.json
+        run: |
+          $mode = if ("${{ github.event_name }}" -eq "push") { "installer" } else { "${{ inputs.mode }}" }
+          $argsList = @("packaging/build_windows.py", "--mode", $mode)
+          if ("${{ inputs.force_installer }}" -eq "true") {
+            $argsList += "--force-installer"
+          }
+          uv run python @argsList
+
+      - name: Preparar notas da Release a partir do update_manifest.json
+        run: |
+          $manifest = Get-Content -Raw -Encoding UTF8 "dist/update_manifest.json" | ConvertFrom-Json
+          $notes = $manifest.release_notes
+          if (-not $notes) {
+            $notes = "Release ${{ steps.meta.outputs.tag }} do DV-PDF Suite."
+          }
+          $ver = "${{ steps.meta.outputs.version }}"
+          $footer = @(
+            "",
+            "---",
+            "### Arquivos desta versão",
+            ('- **`DV-PDF_Suite_Setup_v{0}.exe`**: Instalador oficial Windows (64-bit, startup instantâneo).' -f $ver),
+            ('- **`dv_pdf_suite_patch_v{0}.zip`**: Pacote leve usado pela atualização automática interna.' -f $ver),
+            '- **`update_manifest.json`** e **`SHA256SUMS.txt`**: Metadados e verificação de integridade SHA-256.'
+          ) -join "`n"
+          Set-Content -Path "dist/release_notes.md" -Value ($notes + $footer) -Encoding UTF8
+
+      - name: Anexar artefatos da execução (GitHub Actions Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dv-pdf-suite-${{ steps.meta.outputs.tag }}-windows
+          path: |
+            dist/DV-PDF_Suite_Setup_v*.exe
+            dist/dv_pdf_suite_patch_v*.zip
+            dist/update_manifest.json
+            dist/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Publicar GitHub Release automaticamente
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $title = "DV-PDF Suite $tag"
+
+          $files = @()
+          foreach ($pattern in @(
+            "dist/DV-PDF_Suite_Setup_v*.exe",
+            "dist/dv_pdf_suite_patch_v*.zip",
+            "dist/update_manifest.json",
+            "dist/SHA256SUMS.txt"
+          )) {
+            $matched = Get-ChildItem -Path $pattern -ErrorAction SilentlyContinue
+            if ($matched) {
+              $files += $matched | ForEach-Object { $_.FullName }
+            }
+          }
+
+          if ($files.Count -eq 0) {
+            throw "Nenhum arquivo de release encontrado em dist/."
+          }
+
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          gh release view $tag *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevEap
+
+          if ($releaseExists) {
+            Write-Host "Release $tag já existe — atualizando arquivos e notas..."
+            gh release upload $tag @files --clobber
+            gh release edit $tag --title $title --notes-file "dist/release_notes.md" --latest
+          } else {
+            Write-Host "Criando nova Release $tag..."
+            gh release create $tag @files --title $title --notes-file "dist/release_notes.md" --latest
+          }

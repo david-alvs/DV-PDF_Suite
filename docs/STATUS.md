@@ -115,9 +115,10 @@
 - [x] **Tela "Novidades da Versão" & Badge Discreto (`src/dv_pdf_suite/changelog.py`, `ui/dialogs/whats_new_dialog.py`, `ui/dialogs/update_dialog.py`, `ui/dialogs/about_dialog.py`, `ui/main_window.py`, `ui/themes/theme_manager.py`, `utils/settings.py`):**
   - `WhatsNewDialog` exibido na primeira abertura tanto em instalação nova quanto após atualizar (e acessível em **Sobre → Novidades**).
   - Checagem automática silenciosa ao abrir (1x a cada 24h, configurável em **Sobre**) exibindo um *pill* discreto **`Nova versão vX.Y.Z`** no canto da barra inferior + diálogo `UpdateDialog` com notas Markdown e progresso real.
-- [x] **Automação de Build & Release (`packaging/build_windows.py`, `installer.iss`, `version_info.txt`, `pyproject.toml`, `__init__.py`):**
-  - Versão elevada para **`2.1.0`** em todo o projeto.
-  - `packaging/build_windows.py` agora gera automaticamente `dv_pdf_suite_patch_v2.1.0.zip`, `update_manifest.json` e `SHA256SUMS.txt` (incluindo modo ultrarrápido `--mode patch` em `<1s`).
+- [x] **Automação de Build & Release (`packaging/build_windows.py`, `.github/workflows/release.yml`, `installer.iss`, `version_info.txt`, `pyproject.toml`, `__init__.py`):**
+  - Versão elevada para **`2.1.0`** (`MIN_BASE_BINARY_VERSION = "2.1.0"`).
+  - `packaging/build_windows.py` gera automaticamente `dv_pdf_suite_patch_v2.1.0.zip`, `update_manifest.json` e `SHA256SUMS.txt` (incluindo modo ultrarrápido `--mode patch` em `<1s`).
+  - Workflow **GitHub Actions** (`.github/workflows/release.yml`) em `windows-latest`: roda `ruff` + `pytest`, valida tag `v*` vs `__version__`, compila `onedir` + Inno Setup 6 + patch `.zip` + `update_manifest.json` + `SHA256SUMS.txt` e publica automaticamente a **GitHub Release** com notas em Markdown.
 - [x] **Testes Automatizados (`tests/test_updater_and_natural_order.py`):**
   - **54 testes passando** + `uv run ruff check .` e `uv run ruff format --check .` limpos.
 
