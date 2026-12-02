@@ -84,6 +84,7 @@ class SingleInstanceBridge(QObject):
         self._debounce_ms = max(10, debounce_ms)
         self._server: QLocalServer | None = None
         self._pending_files: list[Path] = []
+        self._client_buffers: dict[QLocalSocket, bytearray] = {}
         self._receiver_ready = False
 
         self._batch_timer = QTimer(self)
@@ -115,11 +116,16 @@ class SingleInstanceBridge(QObject):
             written = socket.write(payload)
             if written != len(payload):
                 return False
+            socket.flush()
             if socket.bytesToWrite() > 0:
                 socket.waitForBytesWritten(_CONNECT_TIMEOUT_MS)
-            socket.waitForReadyRead(_READ_TIMEOUT_MS)
-            ack = bytes(socket.readAll())
-            return b"OK" in ack or socket.bytesToWrite() == 0
+            # Aguarda ACK curto do servidor (mesmo se ocupado no splash, os bytes já estão no pipe)
+            socket.waitForReadyRead(800)
+            return socket.error() in (
+                QLocalSocket.LocalSocketError.UnknownSocketError,
+                QLocalSocket.LocalSocketError.PeerClosedError,
+                QLocalSocket.LocalSocketError.SocketTimeoutError,
+            )
         finally:
             socket.disconnectFromServer()
             socket.close()
@@ -191,19 +197,30 @@ class SingleInstanceBridge(QObject):
             self._handle_client(client)
 
     def _handle_client(self, client: QLocalSocket) -> None:
-        try:
-            data = bytearray()
-            while b"\n" not in data:
-                if client.bytesAvailable() == 0 and not client.waitForReadyRead(1000):
-                    break
-                chunk = bytes(client.readAll())
-                if not chunk:
-                    break
-                data.extend(chunk)
-                if len(data) > 2 * 1024 * 1024:
-                    break
+        self._client_buffers[client] = bytearray()
+        client.readyRead.connect(lambda c=client: self._on_client_ready_read(c))
+        client.disconnected.connect(lambda c=client: self._on_client_disconnected(c))
+        if client.bytesAvailable() > 0:
+            self._on_client_ready_read(client)
 
-            raw_line = bytes(data).split(b"\n", 1)[0].decode("utf-8", errors="ignore").strip()
+    def _on_client_ready_read(self, client: QLocalSocket) -> None:
+        buf = self._client_buffers.get(client)
+        if buf is None:
+            return
+        chunk = bytes(client.readAll())
+        if not chunk:
+            return
+        buf.extend(chunk)
+        if len(buf) > 2 * 1024 * 1024:
+            self._client_buffers.pop(client, None)
+            client.disconnectFromServer()
+            return
+        if b"\n" not in buf:
+            return
+
+        self._client_buffers.pop(client, None)
+        try:
+            raw_line = bytes(buf).split(b"\n", 1)[0].decode("utf-8", errors="ignore").strip()
             if raw_line:
                 msg = json.loads(raw_line)
                 if isinstance(msg, dict) and msg.get("action") == "open_files":
@@ -219,14 +236,12 @@ class SingleInstanceBridge(QObject):
 
             client.write(_ACK_PAYLOAD)
             client.flush()
-            if client.bytesToWrite() > 0:
-                client.waitForBytesWritten(500)
         except Exception as exc:
             _log.warning("Erro ao processar mensagem IPC: %s", exc)
-        finally:
-            client.disconnected.connect(client.deleteLater)
-            if client.state() == QLocalSocket.LocalSocketState.UnconnectedState:
-                client.deleteLater()
+
+    def _on_client_disconnected(self, client: QLocalSocket) -> None:
+        self._client_buffers.pop(client, None)
+        client.deleteLater()
 
     def _flush_pending_files(self) -> None:
         if not self._pending_files:
@@ -238,6 +253,7 @@ class SingleInstanceBridge(QObject):
     def close(self) -> None:
         """Encerra o servidor IPC de forma segura ao fechar a janela."""
         self._batch_timer.stop()
+        self._client_buffers.clear()
         if self._server is not None:
             with contextlib.suppress(Exception):
                 self._server.close()
