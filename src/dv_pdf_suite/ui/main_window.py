@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -110,6 +107,7 @@ from dv_pdf_suite.utils.win32_window import (
     handle_frameless_native_event,
     set_dwm_dark_mode,
 )
+from dv_pdf_suite.utils.windows_integration import reveal_in_file_manager
 from dv_pdf_suite.workers import (
     ExportImagesWorker,
     ExportWorker,
@@ -1799,15 +1797,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _reveal_in_explorer(path: Path) -> None:
-        try:
-            if sys.platform == "win32":
-                subprocess.Popen(["explorer", f"/select,{path}"])
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", "-R", str(path)])
-            else:
-                os.startfile(str(path.parent))  # type: ignore[attr-defined]
-        except OSError:
-            pass
+        reveal_in_file_manager(path)
 
     # --- UI Auxiliares ---
     def _toggle_sidebar(self) -> None:

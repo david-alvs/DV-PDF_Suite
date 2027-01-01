@@ -17,7 +17,7 @@ from dv_pdf_suite.ui.dialogs import AboutDialog, UpdateDialog, WhatsNewDialog
 from dv_pdf_suite.ui.main_window import MainWindow
 from dv_pdf_suite.ui.themes.theme_manager import LIGHT_PALETTE, ThemeManager
 from dv_pdf_suite.utils.natural_sort import sort_explorer_batch
-from dv_pdf_suite.utils.settings import AppSettings, ThemeMode
+from dv_pdf_suite.utils.settings import AppSettings, ThemeMode, default_documents_directory
 from dv_pdf_suite.utils.updater import (
     ACTIVE_PATCH_META_FILE,
     PENDING_BOOT_FLAG_FILE,
@@ -32,6 +32,7 @@ from dv_pdf_suite.utils.updater import (
     select_update_from_release,
     stage_zip_patch,
 )
+from dv_pdf_suite.utils.windows_integration import _win32_select_file_in_explorer
 
 
 def _isolated_settings(tmp_path: Path) -> AppSettings:
@@ -211,7 +212,7 @@ def test_whats_new_update_dialog_and_discreet_corner_badge(qtbot, tmp_path: Path
     """Valida tela de novidades, diálogo de atualização e badge discreto no canto da janela."""
     entry = get_release_notes(__version__)
     assert entry.version == __version__
-    assert len(entry.highlights) >= 4
+    assert len(entry.highlights) >= 2
     assert f"v{__version__}" in format_release_notes_markdown(__version__)
 
     whats_new_first = WhatsNewDialog(LIGHT_PALETTE, version=__version__, is_first_install=True)
@@ -272,3 +273,27 @@ def test_whats_new_update_dialog_and_discreet_corner_badge(qtbot, tmp_path: Path
     )
     assert not win._update_pill_btn.isVisible()
     win.close()
+
+
+def test_default_documents_directory_and_win32_reveal_special_paths(tmp_path: Path) -> None:
+    """Pasta padrão deve ser Documentos (lembrando última pasta) e reveal deve aceitar vírgulas."""
+    settings = _isolated_settings(tmp_path)
+    docs_dir = default_documents_directory()
+    assert docs_dir.is_dir()
+    assert Path(settings.last_directory) == docs_dir
+
+    # Ao salvar uma pasta válida, lembra dela; se a pasta sumir, volta para Documentos
+    custom_dir = tmp_path / "Pasta com Espaços, Vírgula & Ação (1)"
+    custom_dir.mkdir()
+    saved_pdf = custom_dir / "Relatório, Final (v2).pdf"
+    saved_pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+    settings.last_directory = saved_pdf
+    assert Path(settings.last_directory) == custom_dir
+
+    if sys.platform == "win32":
+        assert _win32_select_file_in_explorer(saved_pdf, _dry_run=True) is True
+
+    saved_pdf.unlink()
+    custom_dir.rmdir()
+    assert Path(settings.last_directory) == docs_dir

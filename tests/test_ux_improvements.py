@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import ctypes
+import subprocess
 import sys
 from pathlib import Path
 from uuid import uuid4
 
 import pymupdf
 from PIL import Image
-from PySide6.QtCore import Qt, QThread
+from PySide6.QtCore import Qt
 
 from dv_pdf_suite.core.pdf_engine import PdfEngine
 from dv_pdf_suite.models.workspace import DocumentWorkspace
@@ -235,47 +236,44 @@ def test_single_instance_ipc_same_vs_separate_and_context_menu(qtbot, tmp_path: 
         assert primary.is_listening
         primary.mark_receiver_ready()
 
-        # 2ª chamada em QThread separada simula outro processo com --same-instance
-        forward_result: list[bool] = []
+        # 2ª chamada em processo separado (real IPC cross-processo com --same-instance)
+        src_dir = str(Path(__file__).resolve().parents[1] / "src")
+        client_code = (
+            f"import sys; sys.path.insert(0, {src_dir!r}); from pathlib import Path; "
+            "from PySide6.QtCore import QCoreApplication; "
+            "from dv_pdf_suite.utils.single_instance import SingleInstanceBridge; "
+            "app = QCoreApplication([]); "
+            "same = sys.argv[2] == '1'; "
+            "b = SingleInstanceBridge(server_name=sys.argv[1], debounce_ms=40); "
+            "res = b.try_forward_or_listen([Path(p) for p in sys.argv[3:]], same_instance=same); "
+            "print('RESULT', int(res), int(b.is_listening)); "
+            "b.close()"
+        )
 
-        class _ForwardThread(QThread):
-            def run(self) -> None:
-                sec = SingleInstanceBridge(server_name=server_name, debounce_ms=40)
-                try:
-                    forward_result.append(
-                        sec.try_forward_or_listen([img1, pdf1], same_instance=True)
-                    )
-                finally:
-                    sec.close()
-
-        t = _ForwardThread()
-        t.start()
-        qtbot.waitUntil(lambda: len(received) == 1 and t.isFinished(), timeout=5000)
-        t.wait(1000)
-
-        assert forward_result == [True]
+        proc1 = subprocess.Popen(
+            [sys.executable, "-c", client_code, server_name, "1", str(img1), str(pdf1)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        qtbot.waitUntil(lambda: len(received) == 1 and proc1.poll() is not None, timeout=10000)
+        out1, err1 = proc1.communicate(timeout=2)
+        assert proc1.returncode == 0, err1
+        assert "RESULT 1 0" in out1
         # Lotes simultâneos via IPC são ordenados naturalmente (doc1.pdf antes de foto1.png)
         assert received[0] == [pdf1, img1]
 
         # Chamada com --new-window (same_instance=False) NÃO encaminha e permite nova janela
-        sep_result: list[bool] = []
-        sep_listening: list[bool] = []
-
-        class _SeparateThread(QThread):
-            def run(self) -> None:
-                sep = SingleInstanceBridge(server_name=server_name, debounce_ms=40)
-                try:
-                    sep_result.append(sep.try_forward_or_listen([pdf1], same_instance=False))
-                    sep_listening.append(sep.is_listening)
-                finally:
-                    sep.close()
-
-        t2 = _SeparateThread()
-        t2.start()
-        qtbot.waitUntil(t2.isFinished, timeout=5000)
-        t2.wait(1000)
-        assert sep_result == [False]
-        assert sep_listening == [False]
+        proc2 = subprocess.Popen(
+            [sys.executable, "-c", client_code, server_name, "0", str(pdf1)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        qtbot.waitUntil(lambda: proc2.poll() is not None, timeout=10000)
+        out2, err2 = proc2.communicate(timeout=2)
+        assert proc2.returncode == 0, err2
+        assert "RESULT 0 0" in out2
     finally:
         primary.close()
 

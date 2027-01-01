@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
@@ -32,6 +29,7 @@ from dv_pdf_suite.utils.updater import (
     relaunch_current_app,
     stage_zip_patch,
 )
+from dv_pdf_suite.utils.windows_integration import reveal_in_file_manager
 from dv_pdf_suite.workers.update_worker import UpdateDownloadWorker
 
 
@@ -297,13 +295,7 @@ class UpdateDialog(FramelessDialogBase):
     def _open_download_folder(self) -> None:
         if self._downloaded_path is None:
             return
-        try:
-            if sys.platform == "win32":
-                subprocess.Popen(["explorer", f"/select,{self._downloaded_path}"])
-            else:
-                os.startfile(str(self._downloaded_path.parent))  # type: ignore[attr-defined]
-        except OSError:
-            pass
+        reveal_in_file_manager(self._downloaded_path)
 
     def done(self, result: int) -> None:
         if self._worker is not None and self._worker.isRunning():
