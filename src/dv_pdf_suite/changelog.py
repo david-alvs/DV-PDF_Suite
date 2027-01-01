@@ -26,6 +26,31 @@ class ReleaseNotesEntry:
 
 RELEASE_HISTORY: tuple[ReleaseNotesEntry, ...] = (
     ReleaseNotesEntry(
+        version="2.1.1",
+        date="01/01/2027",
+        headline="Pasta padrão em Documentos e link 'Abrir pasta' do Toast 100% confiável",
+        highlights=(
+            ChangeHighlight(
+                tag="Correção",
+                title="Botão 'Abrir pasta' do Toast sempre abre o arquivo exato salvo",
+                description=(
+                    "Substituído o comando 'explorer /select,' pela API nativa do Windows Shell "
+                    "(SHOpenFolderAndSelectItems), funcionando com espaços, vírgulas, acentos, "
+                    "parênteses, OneDrive e pastas de rede sem redirecionar para outro local."
+                ),
+            ),
+            ChangeHighlight(
+                tag="Melhoria",
+                title="Diretório inicial padrão em Documentos",
+                description=(
+                    "Ao clicar em 'Escolher Arquivos...' pela primeira vez (ou se a última pasta "
+                    "não existir mais), o diálogo abre diretamente na pasta Documentos oficial do "
+                    "usuário, mantendo a lembrança da última pasta usada."
+                ),
+            ),
+        ),
+    ),
+    ReleaseNotesEntry(
         version="2.1.0",
         date="01/12/2026",
         headline="Visualizador contínuo, Aero Snap, menu para imagens e atualizações inteligentes",

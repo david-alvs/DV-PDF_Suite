@@ -2,8 +2,8 @@
 
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
-**Última atualização:** 01/12/2026  
-**Fase atual:** **v2.1.0 COMPLETA — Atualização Híbrida GitHub (Patch `.zip` + Instalador), Tela de Novidades & Melhorias de UX CONCLUÍDAS!** (Preview contínuo, `Ctrl+Shift+Setas`, Aero Snap `Win+Setas`, ordem de seleção + ordenação natural Windows, menu de contexto PDF+Imagens com Mesma Janela/Separadas, atualizador híbrido SHA-256 com rollback automático e `WhatsNewDialog`) → Prontos para build/release v2.1.0 no GitHub e **Fase 6 (Busca de Texto, Assinatura Visual, Recorte & OCR)**.
+**Última atualização:** 01/01/2027  
+**Fase atual:** **v2.1.1 — Correção da Pasta Padrão (`Documentos`) e Abertura Nativa do Toast (`SHOpenFolderAndSelectItems`) CONCLUÍDAS!** (Compatível com atualização leve em patch `.zip` sobre a base `v2.1.0`) → Prontos para disparar tag `v2.1.1` no GitHub Actions e seguir para **Fase 6 (Busca de Texto, Assinatura Visual, Recorte & OCR)**.
 
 ---
 
@@ -121,6 +121,14 @@
   - Workflow **GitHub Actions** (`.github/workflows/release.yml`) em `windows-latest`: roda `ruff` + `pytest`, valida tag `v*` vs `__version__`, compila `onedir` + Inno Setup 6 + patch `.zip` + `update_manifest.json` + `SHA256SUMS.txt` e publica automaticamente a **GitHub Release** com notas em Markdown.
 - [x] **Testes Automatizados (`tests/test_updater_and_natural_order.py`):**
   - **54 testes passando** + `uv run ruff check .` e `uv run ruff format --check .` limpos.
+
+### v2.1.1 — Pasta Padrão `Documentos` & Link do Toast Confiável
+- [x] **Pasta Padrão em Documentos (`src/dv_pdf_suite/utils/settings.py`):**
+  - `default_documents_directory()` usa `QStandardPaths.DocumentsLocation` (respeitando OneDrive/pastas redirecionadas) como fallback padrão de `AppSettings.last_directory` (mantendo memória da última pasta usada — RN-015).
+- [x] **Abertura Precisa da Pasta no Toast (`src/dv_pdf_suite/utils/windows_integration.py`, `ui/main_window.py`, `ui/dialogs/update_dialog.py`):**
+  - `reveal_in_file_manager(path)` substitui `explorer /select,` pela API Win32 nativa `SHOpenFolderAndSelectItems` (`SHParseDisplayName` + `SHOpenFolderAndSelectItems` + `ILFree`), funcionando com espaços, vírgulas, parênteses, acentos, OneDrive e caminhos de rede sem redirecionar para outra pasta.
+- [x] **Release `v2.1.1` (Compatível com Patch Leve sobre `v2.1.0`):**
+  - `MIN_BASE_BINARY_VERSION = "2.1.0"` mantido para entrega instantânea via patch `.zip` (~150 KB) sem nova análise de antivírus + notas em `changelog.py` + **55 testes passando**.
 
 ---
 

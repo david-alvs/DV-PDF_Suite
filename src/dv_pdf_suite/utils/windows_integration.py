@@ -1,8 +1,13 @@
-"""Integração com o menu de contexto do Windows Explorer para PDFs e imagens."""
+"""Integração com o Windows Explorer (menu de contexto e abertura precisa de pasta/arquivo)."""
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
+import os
+import subprocess
 import sys
+from ctypes import wintypes
 from pathlib import Path
 
 from dv_pdf_suite import APP_NAME
@@ -27,6 +32,113 @@ LEGACY_PDF_SUBKEY = r"Software\Classes\SystemFileAssociations\.pdf\shell\DVPDFSu
 
 MENU_SAME_INSTANCE_KEY = rf"{MENU_ROOT_SUBKEY}\shell\01_same_instance"
 MENU_SEPARATE_INSTANCES_KEY = rf"{MENU_ROOT_SUBKEY}\shell\02_separate_instances"
+
+_S_OK = 0
+_S_FALSE = 1
+_RPC_E_CHANGED_MODE = ctypes.c_long(0x80010106).value
+
+if sys.platform == "win32":
+    _ole32 = ctypes.windll.ole32
+    _shell32 = ctypes.windll.shell32
+
+    _ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    _ole32.CoInitializeEx.restype = ctypes.c_long
+
+    _ole32.CoUninitialize.argtypes = []
+    _ole32.CoUninitialize.restype = None
+
+    _shell32.SHParseDisplayName.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+        wintypes.ULONG,
+        ctypes.POINTER(wintypes.ULONG),
+    ]
+    _shell32.SHParseDisplayName.restype = ctypes.c_long
+
+    _shell32.SHOpenFolderAndSelectItems.argtypes = [
+        ctypes.c_void_p,
+        wintypes.UINT,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    ]
+    _shell32.SHOpenFolderAndSelectItems.restype = ctypes.c_long
+
+    _shell32.ILFree.argtypes = [ctypes.c_void_p]
+    _shell32.ILFree.restype = None
+
+
+def _win32_select_file_in_explorer(target: Path, *, _dry_run: bool = False) -> bool:
+    """Usa SHOpenFolderAndSelectItems (Win32 Shell API) para selecionar exatamente o arquivo.
+
+    Ao contrário de ``explorer /select,...``, suporta espaços, vírgulas, parênteses,
+    acentos, OneDrive e caminhos UNC sem redirecionar para Documentos/Acesso Rápido.
+    """
+    if sys.platform != "win32":
+        return False
+
+    co_hr = _ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
+    should_uninit = co_hr in (_S_OK, _S_FALSE)
+    if co_hr not in (_S_OK, _S_FALSE, _RPC_E_CHANGED_MODE):
+        return False
+
+    pidl = ctypes.c_void_p()
+    try:
+        hr = _shell32.SHParseDisplayName(
+            os.fspath(target),
+            None,
+            ctypes.byref(pidl),
+            0,
+            None,
+        )
+        if hr != _S_OK or not pidl.value:
+            return False
+        if _dry_run:
+            return True
+        open_hr = _shell32.SHOpenFolderAndSelectItems(pidl, 0, None, 0)
+        return open_hr == _S_OK
+    except Exception:
+        return False
+    finally:
+        if pidl.value:
+            with contextlib.suppress(Exception):
+                _shell32.ILFree(pidl)
+        if should_uninit:
+            with contextlib.suppress(Exception):
+                _ole32.CoUninitialize()
+
+
+def reveal_in_file_manager(path: Path) -> bool:
+    """Abre a pasta no gerenciador de arquivos destacando exatamente o arquivo informado."""
+    target = Path(path).resolve()
+
+    try:
+        if sys.platform == "win32":
+            if target.is_file() and _win32_select_file_in_explorer(target):
+                return True
+            folder = target if target.is_dir() else target.parent
+            if folder.is_dir():
+                os.startfile(os.fspath(folder))  # type: ignore[attr-defined]
+                return True
+            return False
+
+        if sys.platform == "darwin":
+            if target.is_file():
+                subprocess.Popen(["open", "-R", str(target)])
+                return True
+            folder = target if target.is_dir() else target.parent
+            if folder.is_dir():
+                subprocess.Popen(["open", str(folder)])
+                return True
+            return False
+
+        folder = target if target.is_dir() else target.parent
+        if folder.is_dir():
+            subprocess.Popen(["xdg-open", str(folder)])
+            return True
+        return False
+    except OSError:
+        return False
 
 
 def build_context_menu_commands(

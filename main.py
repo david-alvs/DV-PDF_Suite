@@ -20,7 +20,7 @@ import sys
 import zipimport
 from pathlib import Path
 
-BASE_BINARY_VERSION = "2.1.0"
+BASE_BINARY_VERSION = "2.1.1"
 _ACTIVE_PATCH_META_FILE = "active_patch.json"
 _PENDING_BOOT_FLAG_FILE = "pending_boot.flag"
 _VERSION_PART_RE = re.compile(r"\d+")

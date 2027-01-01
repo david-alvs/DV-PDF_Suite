@@ -5,7 +5,20 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QSettings
+from PySide6.QtCore import QByteArray, QSettings, QStandardPaths
+
+
+def default_documents_directory() -> Path:
+    """Retorna a pasta oficial Documentos do usuário (respeitando OneDrive/redirecionamentos)."""
+    std_docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    if std_docs:
+        candidate = Path(std_docs)
+        if candidate.is_dir():
+            return candidate
+    home_docs = Path.home() / "Documents"
+    if home_docs.is_dir():
+        return home_docs
+    return Path.home()
 
 
 class ThemeMode(StrEnum):
@@ -67,7 +80,7 @@ class AppSettings:
         raw = str(self._settings.value("paths/last_directory", ""))
         if raw and Path(raw).is_dir():
             return raw
-        return str(Path.home())
+        return str(default_documents_directory())
 
     @last_directory.setter
     def last_directory(self, directory: str | Path) -> None:

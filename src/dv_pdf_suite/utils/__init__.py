@@ -6,7 +6,7 @@ from dv_pdf_suite.utils.natural_sort import (
     natural_sort_key,
     sort_explorer_batch,
 )
-from dv_pdf_suite.utils.settings import AppSettings, ThemeMode
+from dv_pdf_suite.utils.settings import AppSettings, ThemeMode, default_documents_directory
 from dv_pdf_suite.utils.single_instance import (
     CliLaunchArgs,
     SingleInstanceBridge,
@@ -34,6 +34,7 @@ from dv_pdf_suite.utils.windows_integration import (
     APPLIES_TO_QUERY,
     CONTEXT_MENU_EXTENSIONS,
     register_context_menu,
+    reveal_in_file_manager,
     unregister_context_menu,
 )
 
@@ -51,6 +52,7 @@ __all__ = [
     "UpdateStrategy",
     "check_for_updates",
     "compare_explorer_names",
+    "default_documents_directory",
     "enable_frameless_aero_snap",
     "get_logger",
     "handle_frameless_native_event",
@@ -60,6 +62,7 @@ __all__ = [
     "parse_cli_args",
     "parse_version",
     "register_context_menu",
+    "reveal_in_file_manager",
     "set_dwm_dark_mode",
     "setup_logging",
     "sort_explorer_batch",
