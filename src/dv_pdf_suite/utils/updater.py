@@ -464,7 +464,7 @@ def download_update_asset(
 
         if info.expected_sha256:
             if progress_cb is not None:
-                progress_cb(100, 100, "Verificando integridade SHA-256...")
+                progress_cb(100, 100, "Verificando integridade do download...")
             actual = compute_sha256(part_path)
             if actual != info.expected_sha256.lower():
                 raise UpdateIntegrityError(

@@ -74,11 +74,11 @@ class UpdateDialog(FramelessDialogBase):
 
         size_txt = f" · {format_file_size(info.asset_size_bytes)}" if info.asset_size_bytes else ""
         if info.strategy == UpdateStrategy.PATCH_ZIP:
-            mode_text = f"Atualização rápida (sem novo .exe){size_txt}"
+            mode_text = f"Atualização rápida{size_txt}"
         elif info.strategy == UpdateStrategy.FULL_INSTALLER:
             mode_text = f"Instalador completo{size_txt}"
         else:
-            mode_text = "Download via GitHub"
+            mode_text = "Download no GitHub"
 
         mode_pill = QLabel(mode_text)
         mode_pill.setObjectName("VersionBadge")
@@ -88,17 +88,14 @@ class UpdateDialog(FramelessDialogBase):
 
         if info.strategy == UpdateStrategy.PATCH_ZIP:
             hint_text = (
-                "Baixa apenas um pacote leve verificado por SHA-256 e reutiliza o mesmo "
-                "executável já liberado pelo antivírus — com rollback automático em caso de falha."
+                "A atualização será baixada rapidamente e aplicada ao reiniciar o aplicativo."
             )
         elif info.strategy == UpdateStrategy.FULL_INSTALLER:
             hint_text = (
-                "Esta atualização inclui mudanças no instalador ou bibliotecas nativas. "
-                "Em computadores corporativos, o antivírus pode levar alguns segundos "
-                "analisando o instalador antes da janela aparecer."
+                "O instalador será baixado e aberto para atualizar o aplicativo com segurança."
             )
         else:
-            hint_text = "A página oficial da release no GitHub será aberta no seu navegador."
+            hint_text = "A página oficial da nova versão será aberta no seu navegador."
 
         hint = QLabel(hint_text)
         hint.setObjectName("MutedLabel")
@@ -251,15 +248,13 @@ class UpdateDialog(FramelessDialogBase):
                 self._on_download_failed(str(exc))
                 return
             self._status_lbl.setText(
-                f"Atualização v{self._info.version} pronta e verificada! "
-                "Reinicie para aplicar instantaneamente."
+                f"Versão v{self._info.version} pronta! Reinicie o aplicativo para concluir."
             )
             self._action_btn.setText("Reiniciar agora")
             self._action_btn.setIcon(svg_icon("refresh_cw", "#FFFFFF", size=14, stroke_width=2.1))
         else:
             self._status_lbl.setText(
-                f"Instalador baixado e verificado em:\n{path}\n"
-                "Dica: se o antivírus corporativo analisar o arquivo, aguarde alguns segundos."
+                f"Instalador pronto em:\n{path}\nClique em 'Executar instalador' para continuar."
             )
             self._folder_btn.setVisible(True)
             self._action_btn.setText("Executar instalador")
