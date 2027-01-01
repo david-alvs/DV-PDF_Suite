@@ -1,6 +1,6 @@
 """DV-PDF Suite — Suíte desktop moderna, leve e ágil para manipulação de PDFs."""
 
-__version__ = "2.1.1"
+__version__ = "2.1.2"
 MIN_BASE_BINARY_VERSION = "2.1.0"
 APP_NAME = "DV-PDF Suite"
 APP_AUTHOR = "David Alves"

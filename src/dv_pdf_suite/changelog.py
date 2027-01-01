@@ -26,6 +26,29 @@ class ReleaseNotesEntry:
 
 RELEASE_HISTORY: tuple[ReleaseNotesEntry, ...] = (
     ReleaseNotesEntry(
+        version="2.1.2",
+        date="01/01/2027",
+        headline="Versão completa na barra superior e textos de atualização mais limpos",
+        highlights=(
+            ChangeHighlight(
+                tag="Melhoria",
+                title="Versão completa visível na barra superior",
+                description=(
+                    "O selo ao lado do nome do aplicativo agora mostra a versão completa "
+                    "(ex.: v2.1.2), facilitando conferir imediatamente após uma atualização."
+                ),
+            ),
+            ChangeHighlight(
+                tag="Melhoria",
+                title="Mensagens de atualização e novidades mais simples",
+                description=(
+                    "Textos da tela de atualização e do resumo de novidades simplificados "
+                    "para uma leitura mais clara e direta."
+                ),
+            ),
+        ),
+    ),
+    ReleaseNotesEntry(
         version="2.1.1",
         date="01/01/2027",
         headline="Pasta padrão em Documentos e link 'Abrir pasta' mais confiável",

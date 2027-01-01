@@ -3,7 +3,7 @@
 > **Para IAs iniciando um novo chat:** Leia `AGENTS.md` e este documento antes de agir. Aqui está o ponto exato onde paramos.
 
 **Última atualização:** 01/01/2027  
-**Fase atual:** **v2.1.1 — Correção da Pasta Padrão (`Documentos`) e Abertura Nativa do Toast (`SHOpenFolderAndSelectItems`) CONCLUÍDAS!** (Compatível com atualização leve em patch `.zip` sobre a base `v2.1.0`) → Prontos para disparar tag `v2.1.1` no GitHub Actions e seguir para **Fase 6 (Busca de Texto, Assinatura Visual, Recorte & OCR)**.
+**Fase atual:** **v2.1.2 — Polimento da Tela de Atualização & Selo de Versão Completa no Topo CONCLUÍDO!** (Compatível com patch leve sobre `v2.1.0` + GitHub Actions automatizado) → Prontos para **Fase 6 (Busca de Texto, Assinatura Visual, Recorte & OCR)**.
 
 ---
 
