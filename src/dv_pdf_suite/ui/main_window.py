@@ -330,7 +330,7 @@ class MainWindow(QMainWindow):
         self._brand_lbl.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self._brand_lbl)
 
-        self._ver_badge = QLabel(f"v{'.'.join(__version__.split('.')[:2])}")
+        self._ver_badge = QLabel(f"v{__version__}")
         self._ver_badge.setObjectName("VersionBadge")
         layout.addWidget(self._ver_badge)
 
